@@ -734,14 +734,21 @@ function setProgress(prefix, active, text = '') {
   if (text) document.getElementById(`${prefix}ProgressText`).innerText = text;
 }
 
+let sourceTabId = null;
+
 async function findSedTab() {
-  const sedTabs = await chrome.tabs.query({ url: "https://crm.bank.ozon.ru/*" });
-  if (sedTabs && sedTabs.length > 0) return sedTabs[0];
-  const allTabs = await chrome.tabs.query({});
-  return allTabs.find(t => t.url && t.url.startsWith("https://crm.bank.ozon.ru/")) || null;
+  let tabs = await chrome.tabs.query({ url: "https://crm.bank.ozon.ru/*" });
+  if (!tabs?.length) {
+    const allTabs = await chrome.tabs.query({});
+    tabs = allTabs.filter(tab => tab.url?.startsWith(CRM_BASE_URL + '/'));
+  }
+  // Reordering CRM tabs must not move an open panel to a different search queue.
+  const source = tabs.find(tab => tab.id === sourceTabId) || tabs[0];
+  sourceTabId = source?.id ?? null;
+  return source || null;
 }
 
-async function ensureConnectionAndSend(tabId, messagePayload) {
+async function connectSedBridge(tabId) {
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['bridge.js'], world: 'ISOLATED' });
     await chrome.scripting.executeScript({ target: { tabId }, files: ['injector.js'], world: 'MAIN' });
@@ -749,10 +756,30 @@ async function ensureConnectionAndSend(tabId, messagePayload) {
   } catch (err) {
     addLog('warn', `Предупреждение при обновлении скрипта в tabId=${tabId}: ${err.message}`);
   }
+}
+
+async function ensureConnectionAndSend(tabId, messagePayload) {
+  await connectSedBridge(tabId);
   return chrome.tabs.sendMessage(tabId, messagePayload);
 }
 
+// Each panel cancels only its own work, on the CRM tab that actually received it.
+const dispatchedLoads = new Map();
+
+function stopDispatchedLoad(section, type) {
+  const load = dispatchedLoads.get(section);
+  if (!load) return;
+  dispatchedLoads.delete(section);
+  if (type === 'STOP_FETCH' && dispatchedLoads.get('executors') === load) {
+    dispatchedLoads.delete('executors');
+  }
+  chrome.tabs.sendMessage(load.tabId, {
+    target: 'INJECTOR', type, payload: { requestId: load.requestId }
+  }).catch(() => {});
+}
+
 function finishQueueError(error) {
+  dispatchedLoads.delete('queues');
   executorQueues.requestId = null;
   showQueueStatus('не удалось обновить');
   addLog('warn', 'Не удалось обновить текущие очереди: ' + error);
@@ -768,6 +795,8 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   st.requestId = requestId;
   st.loading = true;
   const includeQueues = mode === 'executors' && refreshQueues;
+  if (includeQueues) stopDispatchedLoad('queues', 'STOP_FETCH');
+  stopDispatchedLoad(mode, 'STOP_DATE');
   if (mode === 'executors') {
     closedRequestsLoading = true;
     rawClosedInternalRequestDocs = [];
@@ -803,10 +832,18 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   }
 
   try {
-    await ensureConnectionAndSend(tab.id, {
+    await connectSedBridge(tab.id);
+    // Selection may have changed while the bridge was connecting.
+    const includeDay = requestId === st.requestId;
+    const loadQueues = includeQueues && requestId === executorQueues.requestId;
+    if (!includeDay && !loadQueues) return;
+    const load = { tabId: tab.id, requestId };
+    if (includeDay) dispatchedLoads.set(mode, load);
+    if (loadQueues) dispatchedLoads.set('queues', load);
+    await chrome.tabs.sendMessage(tab.id, {
       target: 'INJECTOR',
       type: 'FETCH_DATE',
-      payload: { dateYMD, mode, requestId, includeQueues }
+      payload: { dateYMD, mode, requestId, includeDay, includeQueues: loadQueues }
     });
   } catch (e) {
     if (requestId === executorQueues.requestId) finishQueueError(e.message);
@@ -881,6 +918,7 @@ async function changeDeadlinePeriod(period, force = false) {
   document.querySelectorAll('[data-period]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.period === period));
   });
+  stopDispatchedLoad('deadlines', 'STOP_DATE');
   targetDueYMD = date;
   activeDueRequest = '';
   const cached = period === 'overdue' ? loadedOverdueYMD : loadedDueYMD;
@@ -898,7 +936,10 @@ async function changeDeadlinePeriod(period, force = false) {
     const tab = await findSedTab();
     if (!tab) throw new Error('Откройте вкладку СЭД.');
     if (requestId !== activeDueRequest) return;
-    await ensureConnectionAndSend(tab.id, {
+    await connectSedBridge(tab.id);
+    if (requestId !== activeDueRequest) return;
+    dispatchedLoads.set('deadlines', { tabId: tab.id, requestId });
+    await chrome.tabs.sendMessage(tab.id, {
       target: 'INJECTOR', type: 'FETCH_DUE_DATE', payload: { dueDateYMD: date, overdue: period === 'overdue', requestId }
     });
   } catch (err) {
@@ -1695,6 +1736,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     const st = STATE[mode];
     if (msg.payload.requestId !== st.requestId) return;
     st.loading = false;
+    if (mode === 'registrars') dispatchedLoads.delete(mode);
     st.docs = msg.payload.items || [];
     st.fetchedAt = msg.payload.fetchedAt || new Date().toISOString();
     st.hasLoadedOnce = true;
@@ -1710,6 +1752,7 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
   if (msg.type === 'EXECUTOR_WORKLOAD_RESULT' && msg.payload) {
     if (msg.payload.requestId !== executorQueues.requestId) return;
+    dispatchedLoads.delete('queues');
     if (msg.payload.error) {
       finishQueueError(msg.payload.error);
     } else {
@@ -1730,6 +1773,7 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === 'CLOSED_INTERNAL_REQUESTS_RESULT' && msg.payload) {
     if (msg.payload.requestId !== STATE.executors.requestId) return;
     closedRequestsLoading = false;
+    dispatchedLoads.delete('executors');
     rawClosedInternalRequestDocs = msg.payload.closedInternalRequests || [];
     document.getElementById('internalRequestWarning').hidden = !msg.payload.error;
     if (msg.payload.error) addLog('warn', `Не удалось загрузить внутренние запросы: ${msg.payload.error}`);
@@ -1761,6 +1805,7 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
   if (msg.type === 'DUE_DATE_RESULT' && msg.payload) {
     if (!activeDueRequest || msg.payload.requestId !== activeDueRequest || msg.payload.dueDateYMD !== targetDueYMD) return;
+    dispatchedLoads.delete('deadlines');
     activeDueRequest = '';
     dueDateError = msg.payload.error || '';
     if (deadlinePeriod === 'overdue') {
@@ -1821,6 +1866,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     const mode = (msg.payload && msg.payload.mode) || 'executors';
     if (msg.payload.requestId !== STATE[mode].requestId) return;
     STATE[mode].loading = false;
+    if (mode === 'registrars') dispatchedLoads.delete(mode);
     if (mode === 'executors') closedRequestsLoading = false;
     const p = STATE[mode].prefix;
     showSkeleton(p, false);
@@ -2626,25 +2672,19 @@ function bindWidgetEvents(mode) {
   document.getElementById(`${p}Date`).addEventListener('change', () => fetchWidgetData(mode, false));
   document.getElementById(`${p}BtnReload`).onclick = () => fetchWidgetData(mode);
 
-  document.getElementById(`${p}BtnStop`).onclick = async () => {
-    const requests = new Set([st.requestId]);
+  document.getElementById(`${p}BtnStop`).onclick = () => {
     if (mode === 'executors' && executorQueues.requestId) {
-      requests.add(executorQueues.requestId);
+      stopDispatchedLoad('queues', 'STOP_FETCH');
       executorQueues.requestId = null;
       showQueueStatus('обновление остановлено');
     }
+    stopDispatchedLoad(mode, 'STOP_FETCH');
     st.requestId = null;
     st.loading = false;
     if (mode === 'executors') closedRequestsLoading = false;
     setProgress(p, false);
     showSkeleton(p, false);
     if (mode === 'executors') renderWidgetTable(mode);
-    const tab = await findSedTab();
-    if (tab) {
-      for (const requestId of requests) {
-        if (requestId) chrome.tabs.sendMessage(tab.id, { target: 'INJECTOR', type: 'STOP_FETCH', payload: { requestId } }).catch(() => {});
-      }
-    }
   };
 
   document.getElementById(`${p}BtnReset`).onclick = () => {

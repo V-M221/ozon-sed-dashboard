@@ -68,6 +68,13 @@
 
   const activeLoads = window.__OZON_SED_ACTIVE_LOADS__ ||= new Set();
 
+  const activeDates = window.__OZON_SED_ACTIVE_DATES__ ||= new Set();
+  const documentSearch = window.__OZON_SED_DOCUMENT_SEARCH__ ||= { tail: Promise.resolve() };
+
+  function requireActive(loads, requestId) {
+    if (!loads.has(requestId)) throw new Error('Запрос отменён');
+  }
+
   if (!window.__OZON_FETCH_HOOKED__) {
     window.__OZON_FETCH_HOOKED__ = true;
     window.fetch = async function(...args) {
@@ -115,6 +122,22 @@
     options._isOurLive = true;
     options.credentials = 'include';
     return window.fetch(url, options);
+  }
+
+  // All injector instances in this CRM tab share the same FIFO, including response-body reads.
+  function searchDocuments(payload, checkActive) {
+    const job = documentSearch.tail.then(async () => {
+      checkActive();
+      const res = await safeFetch(TARGET_URL, {
+        method: 'POST', headers: buildCleanHeaders(true), body: JSON.stringify(payload)
+      });
+      if (res.ok) return { ok: true, data: await res.json() };
+      let errorText = '';
+      try { errorText = await res.text(); } catch {}
+      return { ok: false, status: res.status, errorText };
+    });
+    documentSearch.tail = job.catch(() => {});
+    return job;
   }
 
   function extractSedData(json) {
@@ -196,7 +219,7 @@
     return p;
   }
 
-  function getOperatorDetails(upn, knownOperatorId = null) {
+  function getOperatorDetails(upn, knownOperatorId = null, checkActive) {
     if (!upn && !knownOperatorId) {
       return Promise.resolve({ operatorId: null, fullName: '', groupId: '', groupName: '', currentStatus: 'UNKNOWN_STATUS', statusSetAt: null });
     }
@@ -224,8 +247,7 @@
                 const fullName = match.fullName || '';
                 const groupId = match.groupId || '';
                 const listStatus = match.status || 'UNKNOWN_STATUS';
-                const groupName = groupId ? await getGroupName(groupId) : '';
-                return { operatorId, fullName, groupId, groupName, listStatus };
+                return { operatorId, fullName, groupId, listStatus };
               }
             }
           } catch (e) {}
@@ -238,10 +260,13 @@
         ? await baseProfilePromise
         : { operatorId: knownOperatorId, fullName: '', groupId: '', groupName: '', listStatus: 'UNKNOWN_STATUS' };
 
+      checkActive?.();
+      const groupName = prof.groupName ?? (prof.groupId ? await getGroupName(prof.groupId) : '');
       const finalOpId = prof.operatorId || knownOperatorId;
 
       return {
         ...prof,
+        groupName,
         operatorId: finalOpId,
         currentStatus: 'UNKNOWN_STATUS',
         statusSetAt: null,
@@ -287,7 +312,7 @@
     return new Map(heads.map(head => [String(head.ID ?? head.id), head.ticket?.result?.name?.trim() || '']));
   }
 
-  async function enrichRegistrarResults(docs) {
+  async function enrichRegistrarResults(docs, checkActive) {
     const pending = docs.filter(doc => !doc.ticket?.result?.name?.trim());
     const ids = [...new Set(pending.map(doc => doc.id ?? doc.ID).filter(Boolean).map(String))];
     if (!pending.length) return;
@@ -297,6 +322,7 @@
         results = await fetchDocumentResults(ids);
         // Retry omitted IDs using the single-document request supported by CRM.
         if (ids.length > 1) {
+          checkActive();
           const missing = ids.filter(id => !results.has(id));
           await Promise.all(missing.map(async id => {
             try {
@@ -307,6 +333,7 @@
         }
       } catch {}
     }
+    checkActive();
     let unavailable = 0;
     for (const doc of pending) {
       const id = String(doc.id ?? doc.ID);
@@ -316,7 +343,7 @@
     if (unavailable) sendLog('warn', 'Не удалось загрузить результат для ' + unavailable + ' док. в этой пачке.');
   }
 
-  async function enrichSingleDocument(doc) {
+  async function enrichSingleDocument(doc, checkActive) {
     const t = doc.ticket || {};
     const operatorUpn = t.operator && t.operator.upn;
     const operatorDirectId = t.operator && t.operator.id;
@@ -324,8 +351,8 @@
 
     const [ticket, operatorInfo, creatorInfo] = await Promise.all([
       getTicketDetails(t.id),
-      getOperatorDetails(operatorUpn, operatorDirectId),
-      getOperatorDetails(creatorUpn, null)
+      getOperatorDetails(operatorUpn, operatorDirectId, checkActive),
+      getOperatorDetails(creatorUpn, null, checkActive)
     ]);
 
     doc.ticketMarks = ticket?.marks || [];
@@ -346,7 +373,7 @@
     }, '*');
   }
 
-  async function fetchAllByFilter(filterObj, requireComplete = false) {
+  async function fetchAllByFilter(filterObj, checkActive, requireComplete = false) {
     logRequestFilter('Запрос searchDocuments', filterObj);
     let cursor = null;
     let allDocs = [];
@@ -355,13 +382,10 @@
         pagination: { cursor, perPage: DOCUMENTS_PAGE_SIZE },
         filter: filterObj
       };
-      const res = await safeFetch(TARGET_URL, {
-        method: 'POST',
-        headers: buildCleanHeaders(true),
-        body: JSON.stringify(bodyPayload)
-      });
+      const res = await searchDocuments(bodyPayload, checkActive);
+      checkActive();
       if (!res.ok) throw new Error(`Не удалось загрузить документы: HTTP ${res.status}`);
-      const json = await res.json();
+      const json = res.data;
       const extracted = extractSedData(json);
       if (requireComplete && (!extracted || json.errors?.length || (!extracted.items.length && extracted.cursors?.next))) {
         throw new Error('СЭД вернула неполный список документов очереди');
@@ -370,9 +394,11 @@
 
       const pageDocs = extracted.items;
       for (let i = 0; i < pageDocs.length; i += CONCURRENCY_LIMIT) {
+        checkActive();
         const chunk = pageDocs.slice(i, i + CONCURRENCY_LIMIT);
-        await Promise.all(chunk.map(doc => enrichSingleDocument(doc)));
+        await Promise.all(chunk.map(doc => enrichSingleDocument(doc, checkActive)));
       }
+      checkActive();
       allDocs.push(...pageDocs);
 
       cursor = extracted.cursors ? extracted.cursors.next : null;
@@ -382,12 +408,13 @@
     return allDocs;
   }
 
-  async function fetchInternalRequestPages(filter, label, perPage) {
+  async function fetchInternalRequestPages(filter, label, perPage, checkActive) {
     logRequestFilter(label, filter);
     const allItems = [];
     let page = 1;
     let totalPages = 1;
     while (page <= totalPages) {
+      checkActive();
       const params = new URLSearchParams({
         page: String(page),
         perPage: String(perPage),
@@ -401,6 +428,7 @@
       });
       if (!res.ok) throw new Error(`alertsStatistic.json вернул HTTP ${res.status}`);
       const data = await res.json();
+      checkActive();
       if (!Array.isArray(data?.items) || data.errors?.length) throw new Error('CRM вернула неполный список внутренних запросов');
       const items = data.items;
       allItems.push(...items.filter(item =>
@@ -415,11 +443,12 @@
     return allItems;
   }
 
-  async function fetchInternalRequestsByFilter(filter, label) {
+  async function fetchInternalRequestsByFilter(filter, label, checkActive) {
     const sources = await Promise.allSettled([
-      fetchInternalRequestPages({ ...filter, alertTypeIdIn: INTERNAL_REQUEST_ALERT_TYPE_ID }, label + ' · тип 2916', 100),
-      fetchInternalRequestPages({ ...filter, originIn: ['CHANNEL_INTERNAL_REQUEST'], branchIn: ['SED'] }, label + ' · ветка СЭД', 40)
+      fetchInternalRequestPages({ ...filter, alertTypeIdIn: INTERNAL_REQUEST_ALERT_TYPE_ID }, label + ' · тип 2916', 100, checkActive),
+      fetchInternalRequestPages({ ...filter, originIn: ['CHANNEL_INTERNAL_REQUEST'], branchIn: ['SED'] }, label + ' · ветка СЭД', 40, checkActive)
     ]);
+    checkActive();
     const byId = new Map();
     const errors = [];
     for (const [index, source] of sources.entries()) {
@@ -447,10 +476,11 @@
       if (!uniqueOperators.has(key)) uniqueOperators.set(key, { upn, id });
     });
     await Promise.all(Array.from(uniqueOperators.entries()).map(async ([key, operator]) => {
-      operatorInfoByKey.set(key, await getOperatorDetails(operator.upn, operator.id));
+      operatorInfoByKey.set(key, await getOperatorDetails(operator.upn, operator.id, checkActive));
     }));
 
     for (let i = 0; i < allItems.length; i += CONCURRENCY_LIMIT) {
+      checkActive();
       await Promise.all(allItems.slice(i, i + CONCURRENCY_LIMIT).map(async item => {
         item.categoryName = item.alertType?.alertName?.trim() || '';
         if (item.categoryName) return;
@@ -460,6 +490,7 @@
       }));
     }
 
+    checkActive();
     const requests = allItems.map(item => {
       const upn = String(item.operatorUpn || '').trim();
       const key = upn.toLowerCase() || `id:${item.operatorID || 'unassigned'}`;
@@ -496,7 +527,7 @@
     return { requests, errors };
   }
 
-  async function fetchClosedInternalRequestsByDate(targetDateYMD) {
+  async function fetchClosedInternalRequestsByDate(targetDateYMD, checkActive) {
     const filter = {
       alertStatusIn: ['CLOSED'],
       createdFrom: '2026-01-01T00:00:00+03:00',
@@ -504,29 +535,30 @@
       closedAtFrom: `${targetDateYMD}T00:00:00+03:00`,
       closedAtTo: `${targetDateYMD}T23:59:59+03:00`
     };
-    return fetchInternalRequestsByFilter(filter, 'Запрос закрытых внутренних запросов');
+    return fetchInternalRequestsByFilter(filter, 'Запрос закрытых внутренних запросов', checkActive);
   }
 
-  async function fetchActiveInternalRequests() {
+  async function fetchActiveInternalRequests(checkActive) {
     const filter = {
       alertStatusIn: ['ASSIGNED', 'ON_HOLD'],
       createdFrom: '2026-01-01T00:00:00+03:00',
       createdTo: '2027-12-31T23:59:59+03:00'
     };
-    return fetchInternalRequestsByFilter(filter, 'Запрос внутренних запросов в работе и на удержании');
+    return fetchInternalRequestsByFilter(filter, 'Запрос внутренних запросов в работе и на удержании', checkActive);
   }
 
   async function postClosedInternalRequests(dateYMD, requestId) {
+    if (!activeDates.has(requestId)) return;
     let requests = [];
     let error = '';
     try {
-      const closed = await fetchClosedInternalRequestsByDate(dateYMD);
+      const closed = await fetchClosedInternalRequestsByDate(dateYMD, () => requireActive(activeDates, requestId));
       requests = closed.requests;
       error = closed.errors.join(' · ');
     } catch (err) {
       error = err.message;
     }
-    if (!activeLoads.has(requestId)) return;
+    if (!activeDates.has(requestId)) return;
     sendLog(error ? 'warn' : 'success', `Закрытые внутренние запросы за ${dateYMD}: ${requests.length}`, error);
     window.postMessage({
       source: 'CRM_INJECTOR', type: 'CLOSED_INTERNAL_REQUESTS_RESULT',
@@ -663,6 +695,8 @@
 
   // === ОТДЕЛЬНЫЙ ПЕРЕЗАПРОС ДОКУМЕНТОВ ПО ВЫБРАННОЙ ДАТЕ ИСТЕЧЕНИЯ СРОКА ===
   async function fetchSingleDueDateDocs(dueDateYMD, requestId, overdue) {
+    activeDates.add(requestId);
+    const checkActive = () => requireActive(activeDates, requestId);
     try {
       const targetDueYMD = dueDateYMD || new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
 
@@ -675,7 +709,8 @@
       };
 
       sendLog('info', overdue ? 'Загрузка просроченных документов' : `Запрос документов со сроком истечения ${targetDueYMD}...`);
-      const dueTodayDocs = await fetchAllByFilter(dueDateFilter);
+      const dueTodayDocs = await fetchAllByFilter(dueDateFilter, checkActive);
+      checkActive();
       sendLog('success', `Загружены документы со сроком ${targetDueYMD}: ${dueTodayDocs.length} шт.`);
 
       window.postMessage({
@@ -687,6 +722,7 @@
         }
       }, '*');
     } catch (e) {
+      if (!activeDates.has(requestId)) return;
       sendLog('error', `Ошибка при загрузке документов по дате истечения: ${e.message}`);
       window.postMessage({
         source: 'CRM_INJECTOR',
@@ -696,18 +732,21 @@
           dueTodayDocs: []
         }
       }, '*');
+    } finally {
+      activeDates.delete(requestId);
     }
   }
 
   async function fetchExecutorSections(closedDateYMD, requestId, includeQueues) {
     if (!includeQueues) return postClosedInternalRequests(closedDateYMD, requestId);
 
+    const checkActive = () => requireActive(activeLoads, requestId);
     const documents = await Promise.allSettled(['ASSIGNED', 'ON_HOLD'].map(status =>
       fetchAllByFilter({
         statusIn: [status],
         documentCreatedFrom: '2026-01-01T00:00:00+03:00',
         documentCreatedTo: '2027-12-31T23:59:59+03:00'
-      }, true)
+      }, checkActive, true)
     ));
     if (!activeLoads.has(requestId)) return;
 
@@ -715,7 +754,7 @@
     try {
       const failed = documents.find(result => result.status === 'rejected');
       if (failed) throw failed.reason;
-      const active = await fetchActiveInternalRequests();
+      const active = await fetchActiveInternalRequests(checkActive);
       if (active.errors.length) throw new Error(active.errors.join(' · '));
       if (activeLoads.has(requestId)) {
         window.postMessage({
@@ -740,8 +779,9 @@
     await closedRequests;
   }
 
-  async function liveFetchByDate(targetDateYMD, mode, requestId = Math.random().toString(36), includeQueues = true) {
+  async function liveFetchByDate(targetDateYMD, mode, requestId = Math.random().toString(36), includeQueues = true, includeDay = true) {
     activeLoads.add(requestId);
+    if (includeDay) activeDates.add(requestId);
 
     statusPromiseCache.clear();
     ticketCache.clear();
@@ -755,6 +795,21 @@
       } catch (e) {}
     }
 
+    try {
+      if (activeDates.has(requestId)) {
+        await fetchDailyDocuments(targetDateYMD, activeMode, requestId);
+      }
+      if (activeMode === 'executors' && activeLoads.has(requestId)) {
+        await fetchExecutorSections(targetDateYMD, requestId, includeQueues);
+      }
+    } finally {
+      activeDates.delete(requestId);
+      activeLoads.delete(requestId);
+    }
+  }
+
+  async function fetchDailyDocuments(targetDateYMD, activeMode, requestId) {
+    const checkActive = () => requireActive(activeDates, requestId);
     let exactFilter;
     if (activeMode === 'registrars') {
       exactFilter = {
@@ -785,7 +840,7 @@
       if (countRes.ok) {
         const countJson = await countRes.json();
         expectedCount = countJson && countJson.data && countJson.data.countSedDocuments && countJson.data.countSedDocuments.count;
-        sendLog('success', `Ответ countDocuments: найдено ${expectedCount} док.`);
+        if (activeDates.has(requestId)) sendLog('success', `Ответ countDocuments: найдено ${expectedCount} док.`);
       }
     } catch (e) {}
 
@@ -794,7 +849,7 @@
     let matchedDocs = [];
 
     try {
-      while (activeLoads.has(requestId)) {
+      while (activeDates.has(requestId)) {
         pageNum++;
         const totalHint = expectedCount !== null ? ` из ${expectedCount}` : '';
         window.postMessage({
@@ -811,31 +866,21 @@
           filter: exactFilter
         };
 
-        let res = await safeFetch(TARGET_URL, {
-          method: 'POST',
-          headers: buildCleanHeaders(true),
-          body: JSON.stringify(bodyPayload)
-        });
-
+        let res = await searchDocuments(bodyPayload, checkActive);
+        checkActive();
         if (!res.ok && pageNum === 1 && activeMode === 'registrars') {
           delete exactFilter.statusIn;
           logRequestFilter('Повторный фильтр searchDocuments [registrars без statusIn]', exactFilter);
-          bodyPayload.filter = exactFilter;
-          res = await safeFetch(TARGET_URL, {
-            method: 'POST',
-            headers: buildCleanHeaders(true),
-            body: JSON.stringify(bodyPayload)
-          });
+          res = await searchDocuments(bodyPayload, checkActive);
+          checkActive();
         }
 
         if (!res.ok) {
-          let errText = '';
-          try { errText = await res.text(); } catch (e) {}
-          sendLog('error', `Ошибка HTTP ${res.status} от searchDocuments`, errText.slice(0, 300));
+          sendLog('error', `Ошибка HTTP ${res.status} от searchDocuments`, res.errorText.slice(0, 300));
           throw new Error(`Сервер СЭД вернул статус ${res.status}. Подробности в журнале логов внизу.`);
         }
 
-        const json = await res.json();
+        const json = res.data;
         const extracted = extractSedData(json);
         if (!extracted || extracted.items.length === 0) break;
 
@@ -851,11 +896,11 @@
         }, '*');
 
         for (let i = 0; i < pageDocs.length; i += CONCURRENCY_LIMIT) {
-          if (!activeLoads.has(requestId)) break;
+          checkActive();
           const chunk = pageDocs.slice(i, i + CONCURRENCY_LIMIT);
           await Promise.all([
-            ...chunk.map(doc => enrichSingleDocument(doc)),
-            activeMode === 'registrars' && enrichRegistrarResults(chunk)
+            ...chunk.map(doc => enrichSingleDocument(doc, checkActive)),
+            activeMode === 'registrars' && enrichRegistrarResults(chunk, checkActive)
           ]);
         }
 
@@ -865,7 +910,7 @@
         if (!currentCursor) break;
       }
 
-      if (activeLoads.has(requestId)) {
+      if (activeDates.has(requestId)) {
         const fetchedAtIso = new Date().toISOString();
         sendLog('success', `Сбор [${activeMode}] завершен! Документов: ${matchedDocs.length}`);
         window.postMessage({
@@ -882,20 +927,13 @@
 
       }
     } catch (err) {
+      if (!activeDates.has(requestId)) return;
       sendLog('error', `Критическая ошибка в liveFetchByDate: ${err.message}`, err.stack || null);
       window.postMessage({
         source: 'CRM_INJECTOR',
         type: 'LIVE_ERROR',
         payload: { mode: activeMode, requestId, message: err.message }
       }, '*');
-    } finally {
-      try {
-        if (activeMode === 'executors' && activeLoads.has(requestId)) {
-          await fetchExecutorSections(targetDateYMD, requestId, includeQueues);
-        }
-      } finally {
-        activeLoads.delete(requestId);
-      }
     }
   }
 
@@ -907,11 +945,14 @@
 
     if (event.data.type === 'FETCH_DATE') {
       const p = event.data.payload || {};
-      liveFetchByDate(p.dateYMD, p.mode, p.requestId, p.includeQueues);
+      liveFetchByDate(p.dateYMD, p.mode, p.requestId, p.includeQueues, p.includeDay);
     }
     if (event.data.type === 'FETCH_DUE_DATE') {
       const p = event.data.payload || {};
       fetchSingleDueDateDocs(p.dueDateYMD, p.requestId, p.overdue);
+    }
+    if (event.data.type === 'STOP_DATE' || event.data.type === 'STOP_FETCH') {
+      activeDates.delete(event.data.payload?.requestId);
     }
     if (event.data.type === 'STOP_FETCH') {
       sendLog('warn', 'Запрос остановлен пользователем.');

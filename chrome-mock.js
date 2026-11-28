@@ -6,8 +6,11 @@
 
   const listeners = [];
 
-  function emitRuntimeMessage(msg) {
-    setTimeout(() => {
+  const pendingMessages = new Map();
+
+  function emitRuntimeMessage(msg, requestId, dated = false) {
+    const timer = setTimeout(() => {
+      pendingMessages.delete(timer);
       listeners.forEach((fn) => {
         try {
           fn(msg, {}, () => {});
@@ -16,6 +19,7 @@
         }
       });
     }, 30);
+    if (requestId != null) pendingMessages.set(timer, { requestId, dated });
   }
 
   const MOCK_OPERATORS = [
@@ -129,55 +133,66 @@
     if (!msg || msg.target !== 'INJECTOR') return;
     const { type, payload = {} } = msg;
 
+    if (type === 'STOP_DATE' || type === 'STOP_FETCH') {
+      for (const [timer, pending] of pendingMessages) {
+        if (pending.requestId === payload.requestId && (type === 'STOP_FETCH' || pending.dated)) {
+          clearTimeout(timer);
+          pendingMessages.delete(timer);
+        }
+      }
+      return;
+    }
+
     if (type === 'FETCH_DATE') {
       const mode = payload.mode || 'executors';
       const dateYMD = payload.dateYMD || new Date().toISOString().slice(0, 10);
 
-      emitRuntimeMessage({
-        type: 'LIVE_LOG',
-        payload: {
-          time: new Date().toLocaleTimeString('ru-RU', { hour12: false }) + '.000',
-          level: 'info',
-          message: `[Preview Mock] Загрузка данных виджета [${mode}] за ${dateYMD}`,
-          details: null
-        }
-      });
-
-      const items = buildSampleDocs(dateYMD, mode === 'registrars' ? 32 : 40, mode === 'registrars' ? 'ASSIGNED' : 'CLOSED');
-      if (mode === 'registrars') {
-        const results = ['Направлен исходящий документ - ЭЗП', 'Передан на исполнение', ''];
-        items.forEach((doc, index) => { doc.resultName = results[index % results.length]; });
-      }
-
-      emitRuntimeMessage({
-        type: 'LIVE_RESULT',
-        payload: {
-          mode,
-          requestId: payload.requestId, targetDate: dateYMD,
-          fetchedAt: new Date().toISOString(),
-          totalScanned: items.length,
-          items
-        }
-      });
-
-      if (mode === 'executors') {
+      if (payload.includeDay !== false) {
         emitRuntimeMessage({
-          type: 'CLOSED_INTERNAL_REQUESTS_RESULT',
-          payload: { requestId: payload.requestId, closedInternalRequests: buildInternalRequests(dateYMD, 4, 'CLOSED', 95000), error: '' }
-        });
-        if (payload.includeQueues !== false) {
-          const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
-          cachedAssigned = cachedAssigned || buildSampleDocs(today, 9, 'ASSIGNED', today);
-          emitRuntimeMessage({
-            type: 'EXECUTOR_WORKLOAD_RESULT',
-            payload: {
-              requestId: payload.requestId, assignedDocs: cachedAssigned, onHoldDocs: [],
-              internalRequestsInWork: buildInternalRequests(today, 3, 'ASSIGNED', 95100),
-              internalRequestsOnHold: buildInternalRequests(today, 2, 'ON_HOLD', 95200),
-              fetchedAtIso: new Date().toISOString(), error: ''
-            }
-          });
+          type: 'LIVE_LOG',
+          payload: {
+            time: new Date().toLocaleTimeString('ru-RU', { hour12: false }) + '.000',
+            level: 'info',
+            message: `[Preview Mock] Загрузка данных виджета [${mode}] за ${dateYMD}`,
+            details: null
+          }
+        }, payload.requestId, true);
+
+        const items = buildSampleDocs(dateYMD, mode === 'registrars' ? 32 : 40, mode === 'registrars' ? 'ASSIGNED' : 'CLOSED');
+        if (mode === 'registrars') {
+          const results = ['Направлен исходящий документ - ЭЗП', 'Передан на исполнение', ''];
+          items.forEach((doc, index) => { doc.resultName = results[index % results.length]; });
         }
+
+        emitRuntimeMessage({
+          type: 'LIVE_RESULT',
+          payload: {
+            mode,
+            requestId: payload.requestId, targetDate: dateYMD,
+            fetchedAt: new Date().toISOString(),
+            totalScanned: items.length,
+            items
+          }
+        }, payload.requestId, true);
+        if (mode === 'executors') {
+          emitRuntimeMessage({
+            type: 'CLOSED_INTERNAL_REQUESTS_RESULT',
+            payload: { requestId: payload.requestId, closedInternalRequests: buildInternalRequests(dateYMD, 4, 'CLOSED', 95000), error: '' }
+          }, payload.requestId, true);
+        }
+      }
+      if (mode === 'executors' && payload.includeQueues !== false) {
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
+        cachedAssigned = cachedAssigned || buildSampleDocs(today, 9, 'ASSIGNED', today);
+        emitRuntimeMessage({
+          type: 'EXECUTOR_WORKLOAD_RESULT',
+          payload: {
+            requestId: payload.requestId, assignedDocs: cachedAssigned, onHoldDocs: [],
+            internalRequestsInWork: buildInternalRequests(today, 3, 'ASSIGNED', 95100),
+            internalRequestsOnHold: buildInternalRequests(today, 2, 'ON_HOLD', 95200),
+            fetchedAtIso: new Date().toISOString(), error: ''
+          }
+        }, payload.requestId);
       }
       return;
     }
@@ -192,7 +207,7 @@
           requestId: payload.requestId, dueDateYMD,
           dueTodayDocs: payload.overdue ? cachedOverdue : cachedDueToday
         }
-      });
+      }, payload.requestId, true);
       return;
     }
 
@@ -253,7 +268,7 @@
 
   window.chrome = {
     runtime: {
-      getManifest: () => ({ version: '3.1.17', name: 'Ozon Банк · СЭД Онлайн-Дашборд' }),
+      getManifest: () => ({ version: '3.1.18', name: 'Ozon Банк · СЭД Онлайн-Дашборд' }),
       getURL: (path) => path,
       reload: () => window.location.reload(),
       onMessage: {

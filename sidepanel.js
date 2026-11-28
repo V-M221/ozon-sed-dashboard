@@ -3,6 +3,10 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
+const PANEL_BUILD_VERSION = '3.1.19';
+const localVersion = chrome.runtime.getManifest().version;
+let panelAccess = 'checking';
+
 let drillStore = new Map();
 let assignedTooltipStore = new Map();
 let activeDrawerDocs = [];
@@ -119,7 +123,7 @@ function upnToTag(upn) {
   const tt = document.createElement('div');
   tt.id = 'assignedFloatingTooltip';
   tt.className = 'assigned-floating-tooltip';
-  document.body.appendChild(tt);
+  document.getElementById('dashboardContent').appendChild(tt);
 })();
 
 function buildPersonActionButtonsHtml(upn) {
@@ -737,11 +741,14 @@ function setProgress(prefix, active, text = '') {
 let sourceTabId = null;
 
 async function findSedTab() {
+  if (panelAccess !== 'ready') return null;
   let tabs = await chrome.tabs.query({ url: "https://crm.bank.ozon.ru/*" });
+  if (panelAccess !== 'ready') return null;
   if (!tabs?.length) {
     const allTabs = await chrome.tabs.query({});
     tabs = allTabs.filter(tab => tab.url?.startsWith(CRM_BASE_URL + '/'));
   }
+  if (panelAccess !== 'ready') return null;
   // Reordering CRM tabs must not move an open panel to a different search queue.
   const source = tabs.find(tab => tab.id === sourceTabId) || tabs[0];
   sourceTabId = source?.id ?? null;
@@ -749,8 +756,10 @@ async function findSedTab() {
 }
 
 async function connectSedBridge(tabId) {
+  if (panelAccess !== 'ready') return;
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['bridge.js'], world: 'ISOLATED' });
+    if (panelAccess !== 'ready') return;
     await chrome.scripting.executeScript({ target: { tabId }, files: ['injector.js'], world: 'MAIN' });
     await new Promise(r => setTimeout(r, 60));
   } catch (err) {
@@ -758,9 +767,16 @@ async function connectSedBridge(tabId) {
   }
 }
 
-async function ensureConnectionAndSend(tabId, messagePayload) {
+async function sendWidgetCommand(tabId, command) {
+  if (panelAccess !== 'ready') return;
+  return chrome.tabs.sendMessage(tabId, {
+    ...command, payload: { ...command.payload, panelVersion: localVersion }
+  });
+}
+
+async function ensureConnectionAndSend(tabId, command) {
   await connectSedBridge(tabId);
-  return chrome.tabs.sendMessage(tabId, messagePayload);
+  return sendWidgetCommand(tabId, command);
 }
 
 // Each panel cancels only its own work, on the CRM tab that actually received it.
@@ -773,7 +789,7 @@ function stopDispatchedLoad(section, type) {
   if (type === 'STOP_FETCH' && dispatchedLoads.get('executors') === load) {
     dispatchedLoads.delete('executors');
   }
-  chrome.tabs.sendMessage(load.tabId, {
+  sendWidgetCommand(load.tabId, {
     target: 'INJECTOR', type, payload: { requestId: load.requestId }
   }).catch(() => {});
 }
@@ -786,6 +802,7 @@ function finishQueueError(error) {
 }
 
 async function fetchWidgetData(mode, refreshQueues = true) {
+  if (panelAccess !== 'ready') return;
   const st = STATE[mode];
   const p = st.prefix;
   const dateYMD = document.getElementById(`${p}Date`).value;
@@ -818,6 +835,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   addLog('info', `Запуск обновления виджета [${mode}] за дату ${dateYMD}`);
 
   const tab = await findSedTab();
+  if (panelAccess !== 'ready') return;
   if (!tab) {
     if (requestId === executorQueues.requestId) finishQueueError('Нет связи с СЭД');
     if (requestId !== st.requestId) return;
@@ -833,6 +851,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
 
   try {
     await connectSedBridge(tab.id);
+    if (panelAccess !== 'ready') return;
     // Selection may have changed while the bridge was connecting.
     const includeDay = requestId === st.requestId;
     const loadQueues = includeQueues && requestId === executorQueues.requestId;
@@ -840,7 +859,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
     const load = { tabId: tab.id, requestId };
     if (includeDay) dispatchedLoads.set(mode, load);
     if (loadQueues) dispatchedLoads.set('queues', load);
-    await chrome.tabs.sendMessage(tab.id, {
+    await sendWidgetCommand(tab.id, {
       target: 'INJECTOR',
       type: 'FETCH_DATE',
       payload: { dateYMD, mode, requestId, includeDay, includeQueues: loadQueues }
@@ -858,6 +877,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
 }
 
 async function requestOperatorStatuses(mode) {
+  if (panelAccess !== 'ready') return;
   const sources = mode === 'executors'
     ? [...STATE.executors.docs, ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs, ...rawInternalRequestsInWork, ...rawInternalRequestsOnHold]
     : STATE.registrars.docs;
@@ -872,6 +892,7 @@ async function requestOperatorStatuses(mode) {
   const requestId = `${mode}-${Date.now()}-${++operatorStatusRequestSequence}`;
   activeOperatorStatusRequestIds[mode] = requestId;
   const tab = await findSedTab();
+  if (panelAccess !== 'ready') return;
   if (!tab) {
     sources.forEach(d => {
       const info = mode === 'registrars' ? d.creatorInfo : d.operatorInfo;
@@ -907,6 +928,7 @@ function getDeadlineDate() {
 }
 
 async function changeDeadlinePeriod(period, force = false) {
+  if (panelAccess !== 'ready') return;
   const previousPeriod = deadlinePeriod;
   deadlinePeriod = period;
   const date = getDeadlineDate();
@@ -934,12 +956,13 @@ async function changeDeadlinePeriod(period, force = false) {
   renderDeadlinePanel();
   try {
     const tab = await findSedTab();
+    if (panelAccess !== 'ready') return;
     if (!tab) throw new Error('Откройте вкладку СЭД.');
     if (requestId !== activeDueRequest) return;
     await connectSedBridge(tab.id);
-    if (requestId !== activeDueRequest) return;
+    if (panelAccess !== 'ready' || requestId !== activeDueRequest) return;
     dispatchedLoads.set('deadlines', { tabId: tab.id, requestId });
-    await chrome.tabs.sendMessage(tab.id, {
+    await sendWidgetCommand(tab.id, {
       target: 'INJECTOR', type: 'FETCH_DUE_DATE', payload: { dueDateYMD: date, overdue: period === 'overdue', requestId }
     });
   } catch (err) {
@@ -1120,12 +1143,14 @@ function populateDeadlineFilterOptions() {
 }
 
 async function requestOperatorsSearch(section, queryText) {
+  if (panelAccess !== 'ready') return;
   const ddEl = document.getElementById(`opDd${section}`);
   if (ddEl) {
     ddEl.innerHTML = `<div class="op-dd-empty">Поиск операторов в СЭД...</div>`;
     ddEl.classList.add('open');
   }
   const tab = await findSedTab();
+  if (panelAccess !== 'ready') return;
   if (!tab) {
     if (ddEl) ddEl.innerHTML = `<div class="op-dd-empty" style="color:var(--o3-red);">Откройте вкладку crm.bank.ozon.ru</div>`;
     return;
@@ -1323,6 +1348,7 @@ function updatePushModalPreview() {
 }
 
 async function sendSingleChatzonePost(messageText) {
+  if (panelAccess !== 'ready') return;
   let csrfToken = '';
   try {
     if (chrome.cookies && chrome.cookies.get) {
@@ -1352,6 +1378,7 @@ async function sendSingleChatzonePost(messageText) {
     reply_count: 0
   };
 
+  if (panelAccess !== 'ready') return;
   const res = await fetch(CHATZONE_POSTS_API_URL, {
     method: 'POST',
     credentials: 'include',
@@ -1368,6 +1395,7 @@ async function sendSingleChatzonePost(messageText) {
 }
 
 async function executePushMessagesSend() {
+  if (panelAccess !== 'ready') return;
   if (PUSH_MODAL_STATE.isSending) return;
   const messages = buildQueueMessagesList();
   if (!messages.length) return;
@@ -1386,6 +1414,7 @@ async function executePushMessagesSend() {
         statusEl.innerText = `Отправка сообщения ${i + 1} из ${messages.length} (${item.queueName})...`;
       }
       await sendSingleChatzonePost(item.messageText);
+      if (panelAccess !== 'ready') return;
       sentCount++;
       addLog('success', `Отправлено уведомление в Chatzone по очереди «${item.queueName}»`);
     }
@@ -1520,6 +1549,7 @@ function setAssignStatusLine(section, text, color = 'var(--o3-blue)') {
 }
 
 async function triggerAssignTickets(section, customAlertIds = null) {
+  if (panelAccess !== 'ready') return;
   const st = ASSIGN_STATE[section];
   if (!st || st.isAssigning) return;
 
@@ -1537,6 +1567,7 @@ async function triggerAssignTickets(section, customAlertIds = null) {
   }
 
   const tab = await findSedTab();
+  if (panelAccess !== 'ready') return;
   if (!tab) return alert('Не найдена открытая вкладка https://crm.bank.ozon.ru/!');
 
   st.isAssigning = true;
@@ -1721,6 +1752,7 @@ function bindAssignSectionEvents(section) {
 }
 
 chrome.runtime.onMessage.addListener((msg) => {
+  if (panelAccess !== 'ready') return;
   if (msg.type === 'LIVE_LOG' && msg.payload) {
     addLog(msg.payload.level, msg.payload.message, msg.payload.details, msg.payload.time);
     return;
@@ -2723,6 +2755,7 @@ const widgetTabs = {
 };
 
 function activateWidgetTab(mode) {
+  if (panelAccess !== 'ready') return;
   for (const [name, [tabId, panelId, actionsId]] of Object.entries(widgetTabs)) {
     const selected = name === mode;
     const tab = document.getElementById(tabId);
@@ -2835,52 +2868,114 @@ document.getElementById('btnDrCsv').onclick = () => {
 // === АВТОПРОВЕРКА ОБНОВЛЕНИЙ С GITHUB (логин V-M221) ===
 const GITHUB_MANIFEST_URL = "https://raw.githubusercontent.com/V-M221/ozon-sed-dashboard/main/manifest.json";
 
+const REQUIRED_VERSION_KEY = 'o3_sed_required_version';
+const VERSION_CHECK_INTERVAL = 5 * 60 * 1000;
+let requiredVersion = null;
+let versionCheck = null;
+let lastVersionCheck = -Infinity;
+
+function validChromeVersion(value) {
+  if (typeof value !== 'string') return false;
+  const parts = value.split('.');
+  return parts.length <= 4 && parts.every(part =>
+    /^(0|[1-9][0-9]{0,4})$/.test(part) && Number(part) <= 65535
+  ) && parts.some(part => Number(part) > 0);
+}
+
 function compareVersionNumbers(a, b) {
-  const partsA = String(a || '').split(/[.+-]/).slice(0, 3).map(part => Number.parseInt(part, 10));
-  const partsB = String(b || '').split(/[.+-]/).slice(0, 3).map(part => Number.parseInt(part, 10));
-  if (partsA.length !== 3 || partsB.length !== 3 || [...partsA, ...partsB].some(part => !Number.isFinite(part))) return 0;
-  for (let i = 0; i < 3; i++) {
-    if (partsA[i] > partsB[i]) return 1;
-    if (partsA[i] < partsB[i]) return -1;
+  const left = a.split('.').map(Number);
+  const right = b.split('.').map(Number);
+  for (let i = 0; i < 4; i++) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff) return Math.sign(diff);
   }
   return 0;
 }
 
-async function checkForGithubUpdates() {
-  const localVersion = chrome.runtime.getManifest().version;
-  const btnReload = document.getElementById('btnReloadExt');
-  if (btnReload) {
-    btnReload.innerText = `v${localVersion}`;
-    btnReload.onclick = () => chrome.runtime.reload();
-  }
-  const btnApply = document.getElementById('btnApplyUpdate');
-  if (btnApply) {
-    btnApply.onclick = () => chrome.runtime.reload();
-  }
-
+async function notifyCrmTabsOfUpdate(blockedVersion) {
   try {
-    const res = await fetch(`${GITHUB_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const remoteManifest = await res.json();
-    const remoteVersion = remoteManifest && remoteManifest.version;
-
-    if (remoteVersion && compareVersionNumbers(remoteVersion, localVersion) > 0) {
-      const banner = document.getElementById('updateBanner');
-      const textEl = document.getElementById('updateBannerText');
-      if (banner && textEl) {
-        textEl.innerText = `Доступна новая версия v${remoteVersion} (у вас v${localVersion})! Запустите update.bat в папке расширения и нажмите кнопку справа →`;
-        banner.style.display = 'flex';
-      }
-    }
-  } catch (e) {}
+    const tabs = await chrome.tabs.query({ url: CRM_BASE_URL + '/*' });
+    await Promise.allSettled(tabs.map(tab => chrome.tabs.sendMessage(tab.id, {
+      target: 'INJECTOR', type: 'WIDGET_UPDATE_REQUIRED', payload: { blockedVersion }
+    })));
+  } catch {}
 }
 
-(function init() {
+function rememberRequiredVersion(candidate) {
+  let stored = null;
+  try { stored = localStorage.getItem(REQUIRED_VERSION_KEY); } catch {}
+  for (const version of [stored, candidate]) {
+    if (validChromeVersion(version) && (!requiredVersion || compareVersionNumbers(version, requiredVersion) > 0)) {
+      requiredVersion = version;
+    }
+  }
+  if (requiredVersion && (!validChromeVersion(stored) || compareVersionNumbers(requiredVersion, stored) > 0)) {
+    try { localStorage.setItem(REQUIRED_VERSION_KEY, requiredVersion); } catch {}
+  }
+
+  const buildOrder = compareVersionNumbers(PANEL_BUILD_VERSION, localVersion);
+  const needsUpdate = requiredVersion && compareVersionNumbers(requiredVersion, localVersion) > 0;
+  if (!buildOrder && !needsUpdate) return;
+
+  let message = `Установлена версия v${localVersion}.`;
+  if (buildOrder) {
+    document.getElementById('updateTitle').textContent = 'Повторите обновление';
+    message = `Обновление установлено не полностью. Версия манифеста v${localVersion}, версия панели v${PANEL_BUILD_VERSION}.`;
+  }
+  if (needsUpdate) message += ` Для работы нужна v${requiredVersion} или новее.`;
+  document.getElementById('updateBannerText').textContent = message;
+  if (panelAccess === 'blocked') return;
+  panelAccess = 'blocked';
+  document.body.classList.remove('drawer-open');
+  const dashboard = document.getElementById('dashboardContent');
+  dashboard.inert = true;
+  dashboard.hidden = true;
+  document.getElementById('versionCheckStatus').hidden = true;
+  document.getElementById('updateBanner').hidden = false;
+  document.getElementById('btnApplyUpdate').focus();
+  // A repaired installation must be able to use the same open CRM tabs.
+  void notifyCrmTabsOfUpdate(buildOrder < 0 ? PANEL_BUILD_VERSION : localVersion);
+}
+
+async function fetchMainVersion() {
+  const controller = new AbortController();
+  let timer;
+  const timeout = new Promise(resolve => {
+    timer = setTimeout(() => { resolve(null); controller.abort(); }, 5000);
+  });
+  try {
+    const manifestVersion = fetch(`${GITHUB_MANIFEST_URL}?t=${Date.now()}`, {
+      cache: 'no-store', signal: controller.signal
+    }).then(async response => response.ok ? (await response.json())?.version : null);
+    return await Promise.race([manifestVersion, timeout]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function checkForGithubUpdates() {
+  rememberRequiredVersion(null);
+  if (versionCheck || Date.now() - lastVersionCheck < VERSION_CHECK_INTERVAL) return versionCheck;
+  lastVersionCheck = Date.now();
+  versionCheck = fetchMainVersion().then(version => {
+    rememberRequiredVersion(version);
+    if (panelAccess === 'checking') {
+      panelAccess = 'ready';
+      document.getElementById('versionCheckStatus').hidden = true;
+      const dashboard = document.getElementById('dashboardContent');
+      dashboard.inert = false;
+      dashboard.hidden = false;
+      initDashboard();
+    }
+  }).finally(() => { versionCheck = null; });
+  return versionCheck;
+}
+
+function initDashboard() {
   initCustomDimensions();
   bindPushModalEvents();
-
-  const savedTheme = localStorage.getItem('o3_sed_theme') || 'light';
-  applyTheme(savedTheme);
 
   const now = new Date();
   const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -2894,9 +2989,24 @@ async function checkForGithubUpdates() {
   bindDeadlineFilterControls();
   bindAssignSectionEvents('Deadline');
 
-  checkForGithubUpdates();
-
   const params = new URLSearchParams(window.location.search);
   const requestedWidget = params.get('widget');
   activateWidgetTab(Object.hasOwn(widgetTabs, requestedWidget) ? requestedWidget : 'executors');
-})();
+}
+
+try { applyTheme(localStorage.getItem('o3_sed_theme') || 'light'); } catch {}
+const btnReloadExt = document.getElementById('btnReloadExt');
+btnReloadExt.innerText = `v${localVersion}`;
+btnReloadExt.onclick = () => chrome.runtime.reload();
+document.getElementById('btnApplyUpdate').onclick = () => chrome.runtime.reload();
+window.addEventListener('storage', event => {
+  if (event.key === REQUIRED_VERSION_KEY || event.key === null) rememberRequiredVersion(event.newValue);
+});
+window.addEventListener('focus', checkForGithubUpdates);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkForGithubUpdates();
+});
+setInterval(() => {
+  if (!document.hidden) checkForGithubUpdates();
+}, VERSION_CHECK_INTERVAL);
+checkForGithubUpdates();

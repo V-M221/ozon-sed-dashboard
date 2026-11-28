@@ -71,8 +71,16 @@
   const activeDates = window.__OZON_SED_ACTIVE_DATES__ ||= new Set();
   const documentSearch = window.__OZON_SED_DOCUMENT_SEARCH__ ||= { tail: Promise.resolve() };
 
+  // Old closures may outlive extension reloads in an open CRM tab.
+  const blockedVersions = window.__OZON_SED_BLOCKED_VERSIONS__ ||= new Set();
+  let panelVersion = null;
+
+  function updateRequired() {
+    return blockedVersions.has(panelVersion) || (!panelVersion && blockedVersions.size > 0);
+  }
+
   function requireActive(loads, requestId) {
-    if (!loads.has(requestId)) throw new Error('Запрос отменён');
+    if (updateRequired() || !loads.has(requestId)) throw new Error('Запрос отменён');
   }
 
   if (!window.__OZON_FETCH_HOOKED__) {
@@ -119,6 +127,7 @@
   }
 
   async function safeFetch(url, options = {}) {
+    if (updateRequired()) throw new Error('Требуется обновление расширения');
     options._isOurLive = true;
     options.credentials = 'include';
     return window.fetch(url, options);
@@ -624,6 +633,7 @@
     const failedItems = [];
 
     for (let i = 0; i < ids.length; i++) {
+      if (updateRequired()) return;
       const alertID = ids[i];
       window.postMessage({
         source: 'CRM_INJECTOR',
@@ -666,6 +676,7 @@
       }
     }
 
+    if (updateRequired()) return;
     let enrichedOperatorInfo = null;
     try {
       enrichedOperatorInfo = await getOperatorDetails(operator.upn, operatorId);
@@ -680,6 +691,7 @@
       sendLog('warn', `Назначено ${succeededAlertIds.length} из ${ids.length} док. Ошибок: ${failedItems.length}`);
     }
 
+    if (updateRequired()) return;
     window.postMessage({
       source: 'CRM_INJECTOR',
       type: 'ASSIGN_TICKETS_RESULT',
@@ -942,6 +954,24 @@
   }
   window.__OZON_MSG_HANDLER__ = (event) => {
     if (!event.data || event.data.source !== 'CRM_BRIDGE') return;
+    const { type, payload } = event.data;
+    if (type === 'WIDGET_UPDATE_REQUIRED') {
+      const version = payload?.blockedVersion;
+      if (!version || blockedVersions.has(version)) return;
+      blockedVersions.add(version);
+      if (updateRequired()) {
+        activeDates.clear();
+        activeLoads.clear();
+      }
+      return;
+    }
+
+    // Bind each injection to its sending extension version. A fresh injection
+    // can work after an upgrade without reviving a previous assignment batch.
+    const version = payload?.panelVersion;
+    if (panelVersion && version && panelVersion !== version) return;
+    if (version) panelVersion = version;
+    if (updateRequired()) return;
 
     if (event.data.type === 'FETCH_DATE') {
       const p = event.data.payload || {};

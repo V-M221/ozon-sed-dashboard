@@ -268,7 +268,7 @@
 
   window.chrome = {
     runtime: {
-      getManifest: () => ({ version: '3.1.19', name: 'Ozon Банк · СЭД Онлайн-Дашборд' }),
+      getManifest: () => ({ version: '3.1.20', name: 'Ozon Банк · СЭД Онлайн-Дашборд' }),
       getURL: (path) => path,
       reload: () => window.location.reload(),
       onMessage: {

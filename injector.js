@@ -56,13 +56,13 @@
   }
   const origFetch = window.__OZON_ORIG_FETCH__;
 
-  window.__OZON_OP_CACHE_V2__ = window.__OZON_OP_CACHE_V2__ || new Map();
+  window.__OZON_OP_CACHE_V3__ = window.__OZON_OP_CACHE_V3__ || new Map();
   window.__OZON_GRP_CACHE_V2__ = window.__OZON_GRP_CACHE_V2__ || new Map();
   window.__OZON_STATUS_CACHE_V2__ = window.__OZON_STATUS_CACHE_V2__ || new Map();
   window.__OZON_AUTH_HEADERS__ = window.__OZON_AUTH_HEADERS__ || {};
 
   const ticketCache = new Map();
-  const operatorPromiseCache = window.__OZON_OP_CACHE_V2__;
+  const operatorPromiseCache = window.__OZON_OP_CACHE_V3__;
   const groupPromiseCache = window.__OZON_GRP_CACHE_V2__;
   const statusPromiseCache = window.__OZON_STATUS_CACHE_V2__;
 
@@ -250,13 +250,13 @@
             if (res.ok) {
               const data = await res.json();
               const items = Array.isArray(data.items) ? data.items : [];
-              const match = items.find(i => i.upn && i.upn.toLowerCase() === cleanUpn.toLowerCase()) || items[0];
+              const match = items.find(i => i.upn && String(i.upn).trim().toLowerCase() === cleanUpn.toLowerCase());
               if (match) {
                 const operatorId = match.operatorId || match.id || knownOperatorId || null;
                 const fullName = match.fullName || '';
                 const groupId = match.groupId || '';
                 const listStatus = match.status || 'UNKNOWN_STATUS';
-                return { operatorId, fullName, groupId, listStatus };
+                return { operatorId, fullName, groupId, listStatus, upn: String(match.upn || '') };
               }
             }
           } catch (e) {}
@@ -386,6 +386,8 @@
     logRequestFilter('Запрос searchDocuments', filterObj);
     let cursor = null;
     let allDocs = [];
+    // Pages may overlap. Only use the document's own ID, never a ticket ID or name.
+    const seenDocumentIds = requireComplete ? new Set() : null;
     for (let page = 0; page < MAX_FILTERED_DOCUMENT_PAGES; page++) {
       const bodyPayload = {
         pagination: { cursor, perPage: DOCUMENTS_PAGE_SIZE },
@@ -401,7 +403,14 @@
       }
       if (!extracted || extracted.items.length === 0) return allDocs;
 
-      const pageDocs = extracted.items;
+      const pageDocs = seenDocumentIds ? extracted.items.filter(doc => {
+        const id = doc?.id != null && String(doc.id).trim() !== '' ? doc.id : doc?.ID;
+        if (id == null || String(id).trim() === '') return true;
+        const key = String(id).trim();
+        if (seenDocumentIds.has(key)) return false;
+        seenDocumentIds.add(key);
+        return true;
+      }) : extracted.items;
       for (let i = 0; i < pageDocs.length; i += CONCURRENCY_LIMIT) {
         checkActive();
         const chunk = pageDocs.slice(i, i + CONCURRENCY_LIMIT);
@@ -625,10 +634,15 @@
   }
 
   // === МАССОВОЕ ИЛИ ОДИНОЧНОЕ НАЗНАЧЕНИЕ ТИКЕТОВ (POST /apps/sed/api/assignTicket) ===
-  async function assignSedTickets(alertIds, operator, section) {
-    const ids = Array.isArray(alertIds) ? alertIds.map(Number).filter(Boolean) : [];
-    const operatorId = Number(operator && operator.id);
-    if (!ids.length || !operatorId) return;
+  async function assignSedTickets(alertIds, operator, section, requestId) {
+    const validId = value => {
+      if (typeof value !== 'number' && (typeof value !== 'string' || !/^[0-9]+$/.test(value))) return null;
+      const id = Number(value);
+      return Number.isSafeInteger(id) && id > 0 ? id : null;
+    };
+    const ids = Array.from(new Set((Array.isArray(alertIds) ? alertIds : []).map(validId).filter(id => id !== null)));
+    const operatorId = validId(operator && operator.id);
+    if (!ids.length || operatorId === null) return;
 
     sendLog('info', `Назначение ${ids.length} док. на оператора ${operator.fullName} (${operator.upn}, ID=${operatorId})...`);
 
@@ -643,6 +657,7 @@
         type: 'ASSIGN_TICKETS_PROGRESS',
         payload: {
           section,
+          requestId,
           current: i + 1,
           total: ids.length,
           alertID
@@ -700,6 +715,7 @@
       type: 'ASSIGN_TICKETS_RESULT',
       payload: {
         section,
+        requestId,
         operator,
         operatorInfo: enrichedOperatorInfo,
         succeededAlertIds,
@@ -998,7 +1014,7 @@
     }
     if (event.data.type === 'ASSIGN_TICKETS') {
       const p = event.data.payload || {};
-      assignSedTickets(p.alertIds, p.operator, p.section);
+      assignSedTickets(p.alertIds, p.operator, p.section, p.requestId);
     }
     if (event.data.type === 'FETCH_OPERATOR_STATUSES') {
       const p = event.data.payload || {};

@@ -382,7 +382,7 @@
     }, '*');
   }
 
-  async function fetchAllByFilter(filterObj, checkActive, requireComplete = false) {
+  async function fetchAllByFilter(filterObj, checkActive, requireComplete = false, onIncomplete = null) {
     logRequestFilter('Запрос searchDocuments', filterObj);
     let cursor = null;
     let allDocs = [];
@@ -397,7 +397,7 @@
       const json = res.data;
       const extracted = extractSedData(json);
       if (requireComplete && (!extracted || json.errors?.length || (!extracted.items.length && extracted.cursors?.next))) {
-        throw new Error('СЭД вернула неполный список документов очереди');
+        throw new Error('СЭД вернула некорректный список документов');
       }
       if (!extracted || extracted.items.length === 0) return allDocs;
 
@@ -413,7 +413,10 @@
       cursor = extracted.cursors ? extracted.cursors.next : null;
       if (!cursor) break;
     }
-    if (requireComplete && cursor) throw new Error('Список документов очереди превысил предел загрузки');
+    if (requireComplete && cursor) {
+      if (onIncomplete) onIncomplete();
+      else throw new Error('Список документов превысил предел загрузки');
+    }
     return allDocs;
   }
 
@@ -721,7 +724,8 @@
       };
 
       sendLog('info', overdue ? 'Загрузка просроченных документов' : `Запрос документов со сроком истечения ${targetDueYMD}...`);
-      const dueTodayDocs = await fetchAllByFilter(dueDateFilter, checkActive);
+      let incomplete = false;
+      const dueTodayDocs = await fetchAllByFilter(dueDateFilter, checkActive, true, () => { incomplete = true; });
       checkActive();
       sendLog('success', `Загружены документы со сроком ${targetDueYMD}: ${dueTodayDocs.length} шт.`);
 
@@ -730,7 +734,7 @@
         type: 'DUE_DATE_RESULT',
         payload: {
           requestId, dueDateYMD: targetDueYMD,
-          dueTodayDocs
+          incomplete, dueTodayDocs
         }
       }, '*');
     } catch (e) {

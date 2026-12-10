@@ -43,22 +43,22 @@
     body[data-theme="dark"] {
       --o3-blue: #89B8FF;
       --o3-blue-hover: #AFD0FF;
-      --o3-blue-light: #162F54;
-      --o3-blue-tint-hover: #21406C;
+      --o3-blue-light: #173653;
+      --o3-blue-tint-hover: #244A6B;
       --o3-pink: #FF76A8;
       --o3-pink-text: #FF95BB;
       --o3-pink-light: #452238;
-      --o3-text: #EFF5FF;
-      --o3-text-sec: #B7C7DC;
-      --o3-text-muted: #A0B2C9;
-      --o3-bg: #0D1726;
-      --o3-surface: #141F30;
-      --o3-surface-elevated: #1B293D;
-      --o3-surface-hover: #233349;
-      --o3-group-bg: #192D47;
-      --o3-doctype-bg: #172536;
-      --o3-border: #354961;
-      --o3-border-light: #2A394D;
+      --o3-text: #F1F3F5;
+      --o3-text-sec: #C0C4C8;
+      --o3-text-muted: #A8AFB6;
+      --o3-bg: #1C2023;
+      --o3-surface: #202428;
+      --o3-surface-elevated: #292D31;
+      --o3-surface-hover: #303337;
+      --o3-group-bg: #292D31;
+      --o3-doctype-bg: #24282B;
+      --o3-border: #484D52;
+      --o3-border-light: #383D42;
       --o3-green: #74D6AD;
       --o3-green-light: #183B32;
       --o3-red: #FF9A88;
@@ -304,6 +304,22 @@
       color: var(--o3-on-brand); background: var(--o3-brand);
     }
 
+    .deadline-aggregate-config { position: relative; }
+    .deadline-aggregate-config summary { cursor: pointer; list-style: none; }
+    .deadline-aggregate-config summary::-webkit-details-marker { display: none; }
+    .deadline-aggregate-config-panel {
+      position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); width: min(300px, 85vw);
+      padding: 12px; background: var(--o3-surface); border: 1px solid var(--o3-border);
+      border-radius: 8px; box-shadow: 0 6px 20px #0004; display: grid; gap: 8px;
+    }
+    .deadline-aggregate-config-panel label { display: grid; gap: 4px; color: var(--o3-text); }
+    .deadline-aggregate-config-panel select { width: 100%; padding: 5px; background: var(--o3-surface); color: var(--o3-text); border: 1px solid var(--o3-border); border-radius: 5px; }
+    .deadline-aggregate-config-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    #deadlineAggregateTable .deadline-aggregate-child > :first-child { padding-left: 26px; }
+    #deadlineAggregateTable .deadline-aggregate-total > * { font-weight: 700; background: var(--o3-surface-hover); }
+    #deadlineAggregateTable .deadline-aggregate-toggle { border: 0; background: transparent; color: var(--o3-text); cursor: pointer; font: inherit; padding: 3px; }
+    #deadlineAggregateTable button[data-aggregate-kind="row"] { display: inline-block; vertical-align: middle; }
+
     .assign-toolbar {
       padding: 5px 8px; background: var(--o3-surface);
       border-top: 1px solid var(--o3-border-light); border-bottom: 1px solid var(--o3-border);
@@ -398,7 +414,7 @@
     }
     #listDeadline .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
     #listDeadline .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
-    #listDeadline .deadline-details-table td { min-width: 80px; max-width: 260px; overflow-wrap: anywhere; }
+    #listDeadline .deadline-details-table td { min-width: 80px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #listDeadline .deadline-details-table td:first-child { min-width: 36px; text-align: center; }
     #listDeadline .deadline-details-table .deadline-detail-link {
       color: var(--o3-blue); text-decoration: none; font-weight: 600;
@@ -407,6 +423,53 @@
     #listDeadline .deadline-details-table .deadline-detail-actions {
       min-width: 74px; white-space: nowrap;
     }
+    /* Настройка вида детализации сроков. */
+    .deadline-view-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 0 4px; }
+    .deadline-view-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+    .deadline-view-actions [aria-pressed="true"] { background:var(--o3-brand); color:var(--o3-on-brand); }
+    #deadlineSortLabel { color:var(--o3-text-sec); font-size:11px; }
+    #listDeadline .deadline-details-table { table-layout:fixed; border-collapse:collapse; }
+    #listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { width:160px; max-width:160px; min-width:100px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #listDeadline .deadline-details-table th:first-child, #listDeadline .deadline-details-table td:first-child { width:44px; min-width:44px; }
+    #listDeadline .deadline-details-table th.deadline-column-document, #listDeadline .deadline-details-table td.deadline-column-document { width:150px; }
+    #listDeadline .deadline-details-table th.deadline-column-actions, #listDeadline .deadline-details-table td.deadline-column-actions { width:82px; min-width:82px; }
+    #listDeadline .deadline-details-table .deadline-detail-link { display:flex; min-width:0; overflow:hidden; align-items:center; gap:3px; }
+    #listDeadline .deadline-details-table .deadline-detail-link span { overflow:hidden; text-overflow:ellipsis; }
+    .deadline-field-wrap { display:flex; align-items:center; min-width:0; gap:3px; }
+    .deadline-detail-value { min-width:0; flex:1 1 auto; }
+    .deadline-detail-value summary { display:block; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .deadline-detail-value summary::-webkit-details-marker { display:none; }
+    .deadline-detail-value summary:focus-visible { outline:2px solid var(--o3-blue); outline-offset:-2px; }
+    .deadline-detail-popover { position:fixed; z-index:10001; bottom:18px; left:12px; max-width:min(420px, 85vw); white-space:normal; overflow-wrap:anywhere; padding:10px; background:var(--o3-surface); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; box-shadow:0 6px 24px #0005; }
+    #listDeadline .deadline-detail-group td { max-width:none; background:var(--o3-surface-hover); }
+    .deadline-detail-group button { border:0; padding:4px; color:var(--o3-blue); background:transparent; cursor:pointer; text-align:left; }
+    .deadline-detail-group button span { color:var(--o3-text-sec); }
+    .deadline-cards-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:8px; padding:8px; }
+    .deadline-cards-grid .doc-card { min-width:0; border:1px solid var(--o3-border); border-radius:8px; }
+    .deadline-card-head { display:flex; min-width:0; align-items:center; gap:7px; }
+    .deadline-card-fields { display:grid; gap:3px; }
+    .deadline-card-fields .deadline-field-wrap { display:inline-flex; max-width:100%; vertical-align:middle; }
+    .deadline-card-empty { padding:14px; color:var(--o3-text-sec); }
+    .deadline-select-explanation { color:var(--o3-text-sec); font-size:11px; }
+    .deadline-settings-backdrop { position:fixed; inset:0; z-index:10000; background:#0008; display:flex; justify-content:flex-end; }
+    .deadline-detail-settings { display:flex; flex-direction:column; width:min(440px,100%); height:100%; background:var(--o3-surface); color:var(--o3-text); box-shadow:-8px 0 25px #0003; }
+    .deadline-settings-head,.deadline-settings-foot { display:flex; align-items:center; gap:8px; padding:14px; border-bottom:1px solid var(--o3-border); }
+    .deadline-settings-head h2 { margin:0; flex:1; font-size:16px; }
+    .deadline-settings-head button { border:0; background:transparent; color:var(--o3-text); font-size:22px; cursor:pointer; }
+    .deadline-settings-foot { border-top:1px solid var(--o3-border); border-bottom:0; flex-wrap:wrap; }
+    .deadline-settings-tabs { display:flex; gap:4px; padding:10px 14px; }
+    .deadline-settings-tabs button { padding:6px 10px; background:var(--o3-surface-hover); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; cursor:pointer; }
+    .deadline-settings-tabs button[aria-pressed="true"] { background:var(--o3-brand); color:var(--o3-on-brand); }
+    .deadline-settings-content { flex:1; overflow:auto; padding:4px 14px 14px; }
+    .deadline-settings-content > label { display:grid; gap:5px; margin:10px 0; }
+    .deadline-settings-content p { color:var(--o3-text-sec); font-size:12px; }
+    .deadline-settings-content input[type="search"], .deadline-settings-content select { width:100%; padding:7px; background:var(--o3-surface); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; }
+    .deadline-settings-row { display:flex; justify-content:space-between; align-items:center; gap:6px; min-height:34px; border-bottom:1px solid var(--o3-border-light); }
+    .deadline-settings-row label { display:flex; align-items:center; gap:6px; }
+    .deadline-settings-row button, .deadline-settings-conflict button { border:0; background:transparent; color:var(--o3-blue); cursor:pointer; padding:5px; }
+    .deadline-settings-row button:disabled { opacity:.35; cursor:default; }
+    .deadline-settings-conflict { padding:8px; border:1px solid var(--o3-border); border-radius:6px; }
+
     .doc-card.selected-doc {
       background: var(--o3-blue-light);
     }
@@ -932,6 +995,18 @@
             <button type="button" id="deadlineGroupByType" aria-pressed="true">По типам документов</button>
             <button type="button" id="deadlineGroupByQueue" aria-pressed="false">По подразделениям</button>
           </div>
+          <span id="deadlineAggregateGroupingLabel" class="deadline-aggregate-selection"></span>
+          <details id="deadlineAggregateConfig" class="deadline-aggregate-config">
+            <summary class="btn btn-ghost">Настроить группировку</summary>
+            <div class="deadline-aggregate-config-panel" aria-label="Группировка сводки">
+              <strong>Порядок группировки</strong>
+              <label>Первый уровень<select id="deadlineAggregateFirst"><option value="type">Тип документа</option><option value="queue">Подразделение</option></select></label>
+              <label>Второй уровень<select id="deadlineAggregateSecond"><option value="">Без второго уровня</option><option value="type">Тип документа</option><option value="queue">Подразделение</option></select></label>
+              <p id="deadlineAggregateConflict" role="status" hidden>Настройки изменились в другом окне. Загрузите их перед применением: текущие несохранённые изменения будут потеряны.</p>
+              <button type="button" id="deadlineAggregateReload" class="btn btn-ghost" hidden>Загрузить настройки другого окна</button>
+              <div class="deadline-aggregate-config-actions"><button type="button" id="deadlineAggregateApply" class="btn btn-primary">Применить</button><button type="button" id="deadlineAggregateCancel" class="btn btn-ghost">Отмена</button><button type="button" id="deadlineAggregateDefaults" class="btn btn-ghost">Вернуть по умолчанию</button></div>
+            </div>
+          </details>
           <span id="deadlineAggregateSelection" class="deadline-aggregate-selection" role="status"></span>
           <button type="button" id="deadlineAggregateReset" class="btn btn-ghost" hidden>Сбросить выбор</button>
         </div>

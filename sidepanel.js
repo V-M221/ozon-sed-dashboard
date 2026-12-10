@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.21';
+const PANEL_BUILD_VERSION = '3.1.22';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -42,13 +42,31 @@ let dueDateError = '';
 let loadedDueIncomplete = false;
 let loadedOverdueIncomplete = false;
 let deadlineAggregateGrouping = 'type';
+let deadlineAggregateSecondGrouping = '';
+const deadlineAggregateCollapsed = new Set();
 let deadlineAggregateSelection = null;
 let deadlineAggregateDatePage = 0;
+const DEADLINE_AGGREGATE_STORAGE_KEY = 'deadlineAggregateGroupingV1';
+function readDeadlineAggregateGrouping() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEADLINE_AGGREGATE_STORAGE_KEY) || 'null');
+    if (saved && ['type', 'queue'].includes(saved.first) &&
+        (saved.second === '' || (['type', 'queue'].includes(saved.second) && saved.second !== saved.first))) return saved;
+  } catch (_) { return null; /* Storage can be unavailable. */ }
+  return { first: 'type', second: '' };
+}
+const initialDeadlineAggregateGrouping = readDeadlineAggregateGrouping() || { first: 'type', second: '' };
+deadlineAggregateGrouping = initialDeadlineAggregateGrouping.first;
+deadlineAggregateSecondGrouping = initialDeadlineAggregateGrouping.second;
+function saveDeadlineAggregateGrouping() {
+  try { localStorage.setItem(DEADLINE_AGGREGATE_STORAGE_KEY, JSON.stringify({ first: deadlineAggregateGrouping, second: deadlineAggregateSecondGrouping })); }
+  catch (_) { /* Storage can be unavailable in private or restricted profiles. */ }
+}
 const DEADLINE_DATE_PAGE_SIZE = 14;
 const NO_DEADLINE = '__NO_DEADLINE__';
 
 const ASSIGN_STATE = {
-  Deadline: { selectedAlertIds: new Set(), selectedOperator: null, searchResults: [], isAssigning: false, debounceTimer: null }
+  Deadline: { selectedAlertIds: new Set(), selectedOperator: null, searchResults: [], isAssigning: false, assignmentRequestId: null, lastAssignmentCompletedId: null, debounceTimer: null }
 };
 
 // Состояние модального окна рассылки уведомлений в Chatzone ("Дополнительные теги")
@@ -516,9 +534,9 @@ function addLog(level, message, details = null, customTime = null) {
   if (listEl) {
     const item = document.createElement('div');
     item.className = 'log-entry';
-    let html = `<span class="log-time">[${timeStr}]</span><span class="log-${level}">${message}</span>`;
+    let html = `<span class="log-time">[${escapeHtml(timeStr)}]</span><span class="log-${escapeHtml(level)}">${escapeHtml(message)}</span>`;
     if (details) {
-      const safeDetails = String(details).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const safeDetails = escapeHtml(details);
       html += `<div class="log-details">${safeDetails}</div>`;
     }
     item.innerHTML = html;
@@ -684,7 +702,41 @@ function getCreatorGroup(d) { return (d.creatorInfo && d.creatorInfo.groupName) 
 function getOrigin(d) {
   const t = d && d.ticket || {};
   const value = d && (d.origin || d.firstOrigin) || t.origin || t.firstOrigin || '';
-  return String(value || 'Не указано');
+  return String(value || '');
+}
+
+// Keep CRM channel codes as filter values; translate only where they are displayed.
+const ORIGIN_TRANSLATIONS = Object.freeze({
+  AUTO: 'Авто', BANK_ALERT: 'Внутренний алерт банка', CB: 'ЛК ЦБ',
+  CHANNEL_INTERNAL_REQUEST: 'Внутренний запрос', CHAT: 'Чат', COURT: 'Суд',
+  CRM: 'CRM', EDO: 'ЭДО Диадок', EMAIL: 'Email', EZP: 'ЭЗП', FTS: 'ФТС',
+  INVEST_CHAT: 'Инвест', KONTUR_EXTERN: 'Контурн.Экстерн',
+  LK_GOSUSLUGI: 'ЛК Госуслуги', LK_NOTARIATE: 'ЛК Нотариата', LK_SFU: 'ЛК СФУ',
+  MESSENGER: 'Мессенджер', OFFICE: 'Офис', OFFLINE_APPEAL: 'Оффлайн обращение',
+  PHONE_CALL: 'Звонки', POST_MAIL: 'Почта РФ', SCAN_CENTER: 'Скан-центр',
+  SMEV: 'СМЭВ', SOCIAL_NETWORKS: 'Соц. сети', VIDEOCALL: 'Видеозвонок'
+});
+
+function formatOriginRu(value) {
+  const raw = String(value || '').trim();
+  return Object.prototype.hasOwnProperty.call(ORIGIN_TRANSLATIONS, raw)
+    ? ORIGIN_TRANSLATIONS[raw] : (raw || 'Не указано');
+}
+
+function originFilterOptions(values) {
+  const sorted = Array.from(values).sort((a, b) => formatOriginRu(a).localeCompare(formatOriginRu(b), 'ru'));
+  const counts = new Map();
+  for (const value of sorted) {
+    const label = formatOriginRu(value);
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  const labels = Object.fromEntries(sorted.map(value => {
+    const label = formatOriginRu(value);
+    if (counts.get(label) < 2) return [value, label];
+    const suffix = !value ? 'пусто' : (Object.prototype.hasOwnProperty.call(ORIGIN_TRANSLATIONS, value) ? `код: ${value}` : 'текст');
+    return [value, `${label} (${suffix})`];
+  }));
+  return { values: sorted, labels };
 }
 function getInternalRequestTheme(d) {
   const t = d && d.ticket || {};
@@ -709,11 +761,20 @@ function getInternalRequestId(d) {
   return d.internalRequestId || d.ticket?.id || d.id;
 }
 
+function getDocumentId(d) {
+  for (const id of [d?.id, d?.ID]) {
+    if (id != null && String(id).trim() !== '') return String(id).trim();
+  }
+  return '';
+}
+
 function getCrmRecordUrl(d) {
   if (d.isInternalRequest) {
-    return `${CRM_BASE_URL}/statistics/tickets?alertIdIn=${encodeURIComponent(getInternalRequestId(d))}&created=lastMonth%2CtodayEnd`;
+    const id = getInternalRequestId(d);
+    return id == null || String(id).trim() === '' ? '' : `${CRM_BASE_URL}/statistics/tickets?alertIdIn=${encodeURIComponent(id)}&created=lastMonth%2CtodayEnd`;
   }
-  return `${CRM_BASE_URL}/sed/document/${encodeURIComponent(d.id)}`;
+  const id = getDocumentId(d);
+  return id ? `${CRM_BASE_URL}/sed/document/${encodeURIComponent(id)}` : '';
 }
 
 function getDocType(d) { return d.documentTypeName || 'Не указан'; }
@@ -766,15 +827,22 @@ async function findSedTab() {
   return source || null;
 }
 
-async function connectSedBridge(tabId) {
-  if (panelAccess !== 'ready') return;
+async function connectSedBridge(tabId, requireFreshScripts = false) {
+  if (panelAccess !== 'ready') {
+    if (requireFreshScripts) throw new Error('Доступ к СЭД недоступен. Обновите расширение и вкладку СЭД.');
+    return;
+  }
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['bridge.js'], world: 'ISOLATED' });
-    if (panelAccess !== 'ready') return;
+    if (panelAccess !== 'ready') {
+      if (requireFreshScripts) throw new Error('Доступ к СЭД недоступен. Обновите расширение и вкладку СЭД.');
+      return;
+    }
     await chrome.scripting.executeScript({ target: { tabId }, files: ['injector.js'], world: 'MAIN' });
     await new Promise(r => setTimeout(r, 60));
   } catch (err) {
     addLog('warn', `Предупреждение при обновлении скрипта в tabId=${tabId}: ${err.message}`);
+    if (requireFreshScripts) throw new Error('Не удалось обновить подключение к СЭД. Обновите вкладку СЭД и повторите назначение.');
   }
 }
 
@@ -786,7 +854,9 @@ async function sendWidgetCommand(tabId, command) {
 }
 
 async function ensureConnectionAndSend(tabId, command) {
-  await connectSedBridge(tabId);
+  const requireFreshScripts = command.type === 'ASSIGN_TICKETS';
+  await connectSedBridge(tabId, requireFreshScripts);
+  if (requireFreshScripts && panelAccess !== 'ready') throw new Error('Доступ к СЭД недоступен. Обновите расширение и вкладку СЭД.');
   return sendWidgetCommand(tabId, command);
 }
 
@@ -946,8 +1016,57 @@ function formatDeadlineDateTime(value) {
   }).replace(',', '');
 }
 
-function deadlineGroup(doc) {
-  return deadlineAggregateGrouping === 'type' ? getDocType(doc) : getQueueName(doc);
+// An empty key denotes missing data; literal placeholder names retain their own identity.
+function deadlineGroup(doc, grouping = deadlineAggregateGrouping) {
+  const raw = grouping === 'type' ? doc.documentTypeName : doc.ticket?.queue?.name;
+  return String(raw ?? '').trim();
+}
+function deadlineAggregateGroupLabel(kind, value) {
+  const missingLabel = kind === 'type' ? 'Не указан' : 'Без очереди';
+  if (!value) return missingLabel;
+  return value === missingLabel ? value + ' (название)' : value;
+}
+function deadlineGroupFilterOptions(values, kind) {
+  const sorted = Array.from(values).sort((a, b) => deadlineAggregateGroupLabel(kind, a).localeCompare(deadlineAggregateGroupLabel(kind, b), 'ru'));
+  return { values: sorted, labels: Object.fromEntries(sorted.map(value => [value, deadlineAggregateGroupLabel(kind, value)])) };
+}
+function matchesDeadlineGroupFilter(doc, kind, selected) {
+  return !selected.size || selected.has(deadlineGroup(doc, kind));
+}
+function deadlineMatchesSelection(doc, selection) {
+  const path = selection.path || (selection.group ? [{ kind: deadlineAggregateGrouping, value: selection.group }] : []);
+  return path.every(item => deadlineGroup(doc, item.kind) === item.value) &&
+    (!selection.day || deadlineDay(doc.deadline) === selection.day);
+}
+function deadlinePathKey(path) { return JSON.stringify(path); }
+function deadlinePathEqual(a, b) { return deadlinePathKey(a || []) === deadlinePathKey(b || []); }
+function buildDeadlineAggregate(docs, first, second) {
+  const roots = new Map(), dateTotals = new Map();
+  for (const doc of docs) {
+    const day = deadlineDay(doc.deadline);
+    dateTotals.set(day, (dateTotals.get(day) || 0) + 1);
+    const key = deadlineGroup(doc, first);
+    if (!roots.has(key)) roots.set(key, { value: key, counts: new Map(), total: 0, children: new Map() });
+    const root = roots.get(key);
+    root.total++;
+    root.counts.set(day, (root.counts.get(day) || 0) + 1);
+    if (second) {
+      const childKey = deadlineGroup(doc, second);
+      if (!root.children.has(childKey)) root.children.set(childKey, { value: childKey, counts: new Map(), total: 0 });
+      const child = root.children.get(childKey);
+      child.total++;
+      child.counts.set(day, (child.counts.get(day) || 0) + 1);
+    }
+  }
+  const dates = Array.from(dateTotals.keys()).sort((a, b) => {
+    if (a === NO_DEADLINE) return b === NO_DEADLINE ? 0 : 1;
+    if (b === NO_DEADLINE) return -1;
+    return a.localeCompare(b);
+  });
+  const compareLabels = kind => (a, b) => deadlineAggregateGroupLabel(kind, a.value).localeCompare(deadlineAggregateGroupLabel(kind, b.value), 'ru');
+  const rows = Array.from(roots.values()).sort(compareLabels(first));
+  for (const row of rows) row.children = Array.from(row.children.values()).sort(compareLabels(second));
+  return { rows, dates, dateTotals, total: docs.length };
 }
 function moscowDate(dayOffset = 0) {
   return moscowDayFormatter.format(Date.now() + dayOffset * 86400000);
@@ -1022,10 +1141,10 @@ function filterAlertDocsByExecutorsUI(docs) {
   return (docs || []).filter(d => {
     if (selEntities.size > 0 && !selEntities.has(getLegalEntity(d))) return false;
     if (selHeadings.size > 0 && !selHeadings.has(d.heading || '')) return false;
-    if (selDocTypes.size > 0 && !selDocTypes.has(getDocType(d))) return false;
+    if (!matchesDeadlineGroupFilter(d, 'type', selDocTypes)) return false;
     if (selGroups.size > 0 && !selGroups.has(getOperatorGroup(d))) return false;
     if (selPersons.size > 0 && !selPersons.has(getOperatorLabel(d))) return false;
-    if (selQueues.size > 0 && !selQueues.has(getQueueName(d))) return false;
+    if (!matchesDeadlineGroupFilter(d, 'queue', selQueues)) return false;
     if (selOrigins.size > 0 && !selOrigins.has(getOrigin(d))) return false;
 
     if (selMarks.size > 0) {
@@ -1045,7 +1164,13 @@ function updateAssignToolbarState(section) {
   if (!st) return;
 
   const docs = filteredDeadlineDocs;
-  const validAlertIds = new Set(docs.map(d => Number(d.ticket && d.ticket.id)).filter(Boolean));
+  const validAlertIds = new Set(docs.map(d => validTicketId(d.ticket && d.ticket.id)).filter(id => id !== null));
+  const explanation = document.getElementById('deadlineSelectExplanation');
+  if (explanation) {
+    const invalid = docs.filter(d => validTicketId(d.ticket && d.ticket.id) === null).length;
+    const duplicates = docs.length - invalid - validAlertIds.size;
+    explanation.textContent = [invalid ? `Без Ticket ID: ${invalid} (действия недоступны)` : '', duplicates ? `Документов: ${docs.length}; уникальных тикетов для действий: ${validAlertIds.size}` : ''].filter(Boolean).join(' · ');
+  }
 
   Array.from(st.selectedAlertIds).forEach(id => {
     if (!validAlertIds.has(id)) st.selectedAlertIds.delete(id);
@@ -1081,62 +1206,300 @@ function updateAssignToolbarState(section) {
   }
 }
 
-function renderDeadlineDetailsTable(docs, section) {
-  const st = ASSIGN_STATE[section];
-  const sorted = [...(docs || [])].sort((a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0));
+// Настройки представлений живут в профиле браузера; вид и сортировка независимы.
+// Only positive decimal integer IDs may be used for CRM ticket actions.
+function validTicketId(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^[0-9]+$/.test(value))) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+const deadlineDocumentTokens = new WeakMap();
+let nextDeadlineDocumentToken = 0;
+function deadlineDocumentToken(doc) {
+  if (!deadlineDocumentTokens.has(doc)) deadlineDocumentTokens.set(doc, String(++nextDeadlineDocumentToken));
+  return deadlineDocumentTokens.get(doc);
+}
 
-  const rows = sorted.map(d => {
-    const t = d.ticket || {};
-    const alertId = Number(t.id || 0);
-    const isChecked = st && alertId && st.selectedAlertIds.has(alertId);
-    const docTitle = escapeHtml(d.documentName || d.id);
-    const docUrl = escapeHtml(getCrmRecordUrl(d));
-    const operator = escapeHtml(getOperatorLabel(d));
-    const operatorGroup = escapeHtml(getOperatorGroup(d));
-    const creator = escapeHtml(getCreatorLabel(d));
-    const creatorGroup = escapeHtml(getCreatorGroup(d));
-    const operatorHtml = operator === 'Не назначен'
-      ? `<span style="color:var(--o3-red); font-weight:700;">${operator}</span>`
-      : operator;
-    const marks = getMarksArray(d).map(mark => `<span class="mark-pill">${escapeHtml(mark)}</span>`).join(' ');
-    const checkbox = alertId
-      ? `<input type="checkbox" class="doc-check-input" data-doc-check="${section}" data-alert-id="${alertId}" ${isChecked ? 'checked' : ''} aria-label="Выбрать документ ${docTitle}">`
-      : '';
-    const actions = alertId
-      ? `<button type="button" class="btn-single-assign" data-single-assign="${section}" data-alert-id="${alertId}" title="Назначить этот документ на выбранного сверху оператора" aria-label="Назначить документ ${docTitle}">${ASSIGN_ICON_SVG}</button>
-        <button type="button" class="btn-single-push" data-single-push="${section}" data-alert-id="${alertId}" title="Отправить напоминание по этому документу в Chatzone" aria-label="Уведомить о документе ${docTitle}">${BELL_ICON_SVG}</button>`
-      : '';
-    return `<tr class="doc-card ${isChecked ? 'selected-doc' : ''}" data-card-alert-id="${alertId}">
-      <td>${checkbox}</td>
-      <td><a class="deadline-detail-link" href="${docUrl}" target="_blank" title="Открыть карточку документа в СЭД">${DOC_ICON_SVG}<span>${docTitle} ↗</span></a></td>
-      <td class="deadline-detail-actions">${actions}</td>
-      <td>${escapeHtml(formatHeadingRu(d.heading))}</td>
-      <td>${escapeHtml(getLegalEntity(d))}</td>
-      <td>${escapeHtml(formatTicketStatusRu(t.status))}</td>
-      <td>${escapeHtml(formatDeadlineDateTime(d.deadline))}</td>
-      <td>${escapeHtml(formatDateTimeRu(d.createdAt))}</td>
-      <td>${escapeHtml(getDocType(d))}</td>
-      <td>${escapeHtml(getQueueName(d))}</td>
-      <td>${escapeHtml(t.id || '—')}</td>
-      <td>${escapeHtml(getOrigin(d))}</td>
-      <td>${operatorHtml} (${operatorGroup}) ${buildPersonActionButtonsHtml(getOperatorUpn(d))}</td>
-      <td>${creator} (${creatorGroup}) ${buildPersonActionButtonsHtml(getCreatorUpn(d))}</td>
-      <td>${escapeHtml(d.correspondent?.fullName || '—')}</td>
-      <td>${marks || '—'}</td>
-    </tr>`;
+const DEADLINE_VIEW_KEY = 'o3_sed_deadline_detail_settings_v1';
+const DEADLINE_FIELDS = {
+  document: { label: 'Документ', value: d => d.documentName || getDocumentId(d) },
+  actions: { label: 'Действия', value: () => '', noSort: true },
+  deadline: { label: 'Срок исполнения', value: d => d.deadline || '', display: d => formatDeadlineDateTime(d.deadline), kind: 'date' },
+  heading: { label: 'Направление', value: d => d.heading || '', display: d => formatHeadingRu(d.heading) },
+  entity: { label: 'Юрлицо', value: d => getLegalEntity(d) },
+  status: { label: 'Статус', value: d => (d.ticket || {}).status || '', display: d => formatTicketStatusRu((d.ticket || {}).status) },
+  created: { label: 'Создан', value: d => d.createdAt || '', display: d => formatDateTimeRu(d.createdAt), kind: 'date' },
+  type: { label: 'Тип документа', value: d => d.documentTypeName || '', display: d => getDocType(d) },
+  queue: { label: 'Подразделение', value: d => ((d.ticket || {}).queue || {}).name || '', display: d => getQueueName(d) },
+  ticket: { label: 'Ticket ID', value: d => (d.ticket || {}).id || '', kind: 'number' },
+  origin: { label: 'Происхождение', value: d => String(d.origin || d.firstOrigin || (d.ticket || {}).origin || (d.ticket || {}).firstOrigin || ''), display: d => formatOriginRu(getOrigin(d)) },
+  operator: { label: 'Исполнитель', value: d => getOperatorUpn(d), display: d => deadlinePersonLabel(d, 'operator') },
+  creator: { label: 'Регистратор', value: d => getCreatorUpn(d), display: d => deadlinePersonLabel(d, 'creator') },
+  correspondent: { label: 'Корреспондент', value: d => (d.correspondent || {}).fullName || '' },
+  marks: { label: 'Метки', value: d => getMarksArray(d).join(', ') }
+};
+const DEADLINE_GROUP_FIELDS = ['heading', 'queue', 'type', 'origin', 'operator', 'creator'];
+const DEADLINE_DEFAULT_FIELDS = ['document', 'actions', 'deadline', 'heading', 'type', 'queue', 'origin', 'operator', 'creator', 'correspondent'];
+function deadlineDefaultSettings() {
+  return { view: 'table', table: { fields: [...DEADLINE_DEFAULT_FIELDS], sort: 'deadline', direction: 'asc', groups: [] }, cards: { fields: [...DEADLINE_DEFAULT_FIELDS], sort: 'deadline', direction: 'asc' } };
+}
+function normalizeDeadlineSettings(input) {
+  const result = deadlineDefaultSettings();
+  if (!input || typeof input !== 'object') return result;
+  result.view = input.view === 'cards' ? 'cards' : 'table';
+  for (const view of ['table', 'cards']) {
+    const source = input[view];
+    if (!source || typeof source !== 'object') continue;
+    if (Array.isArray(source.fields)) {
+      result[view].fields = [...new Set(source.fields.filter(k => Object.hasOwn(DEADLINE_FIELDS, k)))];
+      // Migrates older settings while preserving any user-defined order.
+      for (const required of ['actions', 'document']) if (!result[view].fields.includes(required)) result[view].fields.unshift(required);
+    }
+    if (Object.hasOwn(DEADLINE_FIELDS, source.sort) && !DEADLINE_FIELDS[source.sort].noSort) result[view].sort = source.sort;
+    result[view].direction = source.direction === 'desc' ? 'desc' : 'asc';
+    if (view === 'table' && Array.isArray(source.groups)) result.table.groups = [...new Set(source.groups.filter(k => DEADLINE_GROUP_FIELDS.includes(k)))];
+  }
+  return result;
+}
+function readDeadlineSettings() {
+  try { return normalizeDeadlineSettings(JSON.parse(localStorage.getItem(DEADLINE_VIEW_KEY) || 'null')); } catch { return deadlineDefaultSettings(); }
+}
+let deadlineViewSettings = readDeadlineSettings();
+let deadlineDraftSettings = null;
+let deadlineSettingsTab = 'fields';
+let deadlineSettingsSearch = '';
+let deadlineSettingsConflict = false;
+const deadlineCollapsedGroups = new Set();
+function saveDeadlineSettings() {
+  try { localStorage.setItem(DEADLINE_VIEW_KEY, JSON.stringify(deadlineViewSettings)); } catch (e) { console.warn('Не удалось сохранить настройки сроков', e); }
+}
+function deadlineFieldText(key, doc) {
+  const field = DEADLINE_FIELDS[key];
+  const value = field.display ? field.display(doc) : field.value(doc);
+  return value == null || value === '' ? '—' : String(value);
+}
+function deadlineSortedDocs(docs, view) {
+  const { sort, direction } = deadlineViewSettings[view];
+  const field = DEADLINE_FIELDS[sort];
+  const factor = direction === 'desc' ? -1 : 1;
+  const stableTie = (a, b) => {
+    const aid = getDocumentId(a.doc);
+    const bid = getDocumentId(b.doc);
+    if (aid && bid) return aid.localeCompare(bid, 'ru', { numeric: true }) || a.index - b.index;
+    if (aid || bid) return aid ? -1 : 1;
+    return a.index - b.index;
+  };
+  return docs.map((doc, index) => ({ doc, index })).sort((a, b) => {
+    const av = field.kind === 'number' ? validTicketId(field.value(a.doc)) : field.value(a.doc);
+    const bv = field.kind === 'number' ? validTicketId(field.value(b.doc)) : field.value(b.doc);
+    const aEmpty = av == null || av === '', bEmpty = bv == null || bv === '';
+    if (aEmpty || bEmpty) return aEmpty === bEmpty ? stableTie(a, b) : (aEmpty ? 1 : -1);
+    let comparison;
+    if (field.kind === 'date') {
+      const at = Date.parse(av), bt = Date.parse(bv);
+      if (!Number.isFinite(at) || !Number.isFinite(bt)) return Number.isFinite(at) === Number.isFinite(bt) ? stableTie(a, b) : (Number.isFinite(at) ? -1 : 1);
+      comparison = at - bt;
+    } else if (field.kind === 'number') comparison = Number(av) - Number(bv);
+    else comparison = deadlineFieldText(sort, a.doc).localeCompare(deadlineFieldText(sort, b.doc), 'ru', { sensitivity: 'base', numeric: true });
+    return comparison ? factor * comparison : stableTie(a, b);
+  }).map(item => item.doc);
+}
+function deadlineGroupIdentity(key, doc) {
+  if (key === 'type' || key === 'queue') return deadlineGroup(doc, key);
+  const raw = DEADLINE_FIELDS[key].value(doc);
+  if (key === 'operator' || key === 'creator') return String(raw || '').trim().toLocaleLowerCase('ru');
+  return String(raw || '').trim();
+}
+function deadlinePersonLabel(doc, key) {
+  const raw = String(key === 'operator' ? getOperatorUpn(doc) : getCreatorUpn(doc)).trim();
+  if (!raw) return 'Не указан';
+  const info = key === 'operator' ? doc.operatorInfo : doc.creatorInfo;
+  // Результат поиска CRM может быть первым неподходящим профилем. Используем ФИО
+  // только если возвращённый профиль сам подтверждает совпадение UPN.
+  const matched = String(info?.upn || '').trim().toLowerCase() === raw.toLowerCase();
+  if (!matched) return raw;
+  const name = info.fullName ? `${info.fullName} (${raw})` : raw;
+  return info.groupName ? `${name} · ${info.groupName}` : name;
+}
+function deadlineGroupLabel(key, doc) {
+  if (key === 'type' || key === 'queue') return deadlineAggregateGroupLabel(key, deadlineGroup(doc, key));
+  const raw = DEADLINE_FIELDS[key].value(doc);
+  if (key === 'operator' || key === 'creator') return String(raw || '').trim() || 'Не указан';
+  return deadlineFieldText(key, doc);
+}
+function deadlineCheckAndActions(d, section) {
+  const id = validTicketId((d.ticket || {}).id);
+  const valid = id !== null;
+  const name = escapeHtml(d.documentName || getDocumentId(d) || 'Без номера');
+  const checked = valid && ASSIGN_STATE[section].selectedAlertIds.has(id);
+  return { id: valid ? id : 0, checked, check: valid
+    ? `<input type="checkbox" class="doc-check-input" data-doc-check="${section}" data-alert-id="${id}" ${checked ? 'checked' : ''} aria-label="Выбрать документ ${name}">`
+    : '<span class="deadline-unavailable" title="Действия недоступны: нет корректного Ticket ID" aria-label="Действия недоступны: нет корректного Ticket ID">—</span>',
+    actions: valid ? `<button type="button" class="btn-single-assign" data-single-assign="${section}" data-alert-id="${id}" title="Назначить" aria-label="Назначить документ ${name}">${ASSIGN_ICON_SVG}</button> <button type="button" class="btn-single-push" data-single-push="${section}" data-alert-id="${id}" data-doc-token="${deadlineDocumentToken(d)}" title="Уведомить" aria-label="Уведомить о документе ${name}">${BELL_ICON_SVG}</button>` : '' };
+}
+function deadlineFieldHtml(key, d) {
+  const text = escapeHtml(deadlineFieldText(key, d));
+  const actions = key === 'operator' ? buildPersonActionButtonsHtml(getOperatorUpn(d)) : key === 'creator' ? buildPersonActionButtonsHtml(getCreatorUpn(d)) : '';
+  return `<span class="deadline-field-wrap"><details class="deadline-detail-value"><summary title="Показать полностью">${text}</summary><div class="deadline-detail-popover">${text}</div></details>${actions}</span>`;
+}
+function deadlineDocLink(d) {
+  const url = getCrmRecordUrl(d);
+  const title = escapeHtml(d.documentName || getDocumentId(d) || 'Без номера');
+  return url
+    ? `<a class="deadline-detail-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="Открыть документ в СЭД">${DOC_ICON_SVG}<span>${title} ↗</span></a>`
+    : `<span class="deadline-detail-link" title="Ссылка недоступна: нет ID документа">${DOC_ICON_SVG}<span>${title}</span></span>`;
+}
+function deadlineGroupRows(docs, keys, row, depth = 0, path = []) {
+  if (depth >= keys.length) return docs.map(row).join('');
+  const key = keys[depth];
+  const groups = new Map();
+  for (const doc of docs) {
+    const identity = deadlineGroupIdentity(key, doc);
+    if (!groups.has(identity)) groups.set(identity, { label: deadlineGroupLabel(key, doc), docs: [] });
+    groups.get(identity).docs.push(doc);
+  }
+  const entries = [...groups.entries()].sort((a, b) => !a[0] ? 1 : !b[0] ? -1 : a[1].label.localeCompare(b[1].label, 'ru', { numeric: true }));
+  const duplicateLabels = new Map();
+  if (key === 'origin') for (const [, group] of entries) duplicateLabels.set(group.label, (duplicateLabels.get(group.label) || 0) + 1);
+  return entries.map(([id, group]) => {
+    const label = key === 'origin' && duplicateLabels.get(group.label) > 1
+      ? `${group.label} (${id ? (id === group.label ? 'значение CRM' : id) : 'нет значения'})`
+      : group.label;
+    const nextPath = [...path, [key, id]];
+    const token = encodeURIComponent(JSON.stringify(nextPath));
+    const collapsed = deadlineCollapsedGroups.has(token);
+    const header = `<tr class="deadline-detail-group"><td colspan="${1 + deadlineViewSettings.table.fields.length}"><button type="button" data-deadline-collapse="${token}" aria-expanded="${!collapsed}" style="padding-left:${depth * 16}px">${collapsed ? '▸' : '▾'} ${escapeHtml(DEADLINE_FIELDS[key].label)}: ${escapeHtml(label)} <span>(${group.docs.length})</span></button></td></tr>`;
+    return header + (collapsed ? '' : deadlineGroupRows(group.docs, keys, row, depth + 1, nextPath));
   }).join('');
-
-  return `<table class="deadline-details-table" aria-label="Список документов">
-    <thead><tr>
-      <th scope="col">Выбор</th><th scope="col">Документ</th><th scope="col">Действия</th>
-      <th scope="col">Направление</th><th scope="col">Юрлицо</th><th scope="col">Статус</th>
-      <th scope="col">Дедлайн</th><th scope="col">Создан</th><th scope="col">Тип документа</th>
-      <th scope="col">Очередь</th><th scope="col">Ticket ID</th><th scope="col">Происхождение</th>
-      <th scope="col">Исполнитель</th><th scope="col">Регистратор</th>
-      <th scope="col">Корреспондент</th><th scope="col">Метки</th>
-    </tr></thead>
-    <tbody>${rows || '<tr><td colspan="16">Документов не найдено.</td></tr>'}</tbody>
-  </table>`;
+}
+function renderDeadlineDetailsTable(docs, section) {
+  const fields = deadlineViewSettings.table.fields;
+  const sorted = deadlineSortedDocs(docs || [], 'table');
+  const row = d => {
+    const item = deadlineCheckAndActions(d, section);
+    return `<tr class="doc-card ${item.checked ? 'selected-doc' : ''}" data-card-alert-id="${item.id}"><td>${item.check}</td>${fields.map(key => `<td class="deadline-column-${key}">${key === 'document' ? deadlineDocLink(d) : key === 'actions' ? item.actions : deadlineFieldHtml(key, d)}</td>`).join('')}</tr>`;
+  };
+  const rows = deadlineGroupRows(sorted, deadlineViewSettings.table.groups, row);
+  return `<table class="deadline-details-table" aria-label="Список документов"><thead><tr><th scope="col">Выбор</th>${fields.map(key => `<th scope="col" class="deadline-column-${key}">${escapeHtml(DEADLINE_FIELDS[key].label)}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${1 + fields.length}">Документов не найдено.</td></tr>`}</tbody></table>`;
+}
+function renderDeadlineCardsList(docs, section) {
+  if (!docs || !docs.length) return '<div class="deadline-card-empty">Документов не найдено.</div>';
+  return `<div class="deadline-cards-grid">${deadlineSortedDocs(docs, 'cards').map(d => {
+    const item = deadlineCheckAndActions(d, section);
+    const fields = deadlineViewSettings.cards.fields.map(key => key === 'document'
+      ? `<div class="deadline-card-document">${deadlineDocLink(d)}</div>`
+      : key === 'actions' ? `<div class="doc-badges-row">${item.actions}</div>`
+      : `<div><strong>${escapeHtml(DEADLINE_FIELDS[key].label)}:</strong> ${deadlineFieldHtml(key, d)}</div>`).join('');
+    return `<div class="doc-card ${item.checked ? 'selected-doc' : ''}" data-card-alert-id="${item.id}"><div class="deadline-card-head">${item.check}</div><div class="doc-meta deadline-card-fields">${fields}</div></div>`;
+  }).join('')}</div>`;
+}
+function deadlineSettingsMarkup() {
+  const view = deadlineDraftSettings.view;
+  const cfg = deadlineDraftSettings[view];
+  const groupTab = view === 'table' ? `<button type="button" data-settings-tab="groups" aria-pressed="${deadlineSettingsTab === 'groups'}">Группировка</button>` : '';
+  let body;
+  if (deadlineSettingsTab === 'fields') {
+    const keys = [...cfg.fields, ...Object.keys(DEADLINE_FIELDS).filter(k => !cfg.fields.includes(k))].filter(k => DEADLINE_FIELDS[k].label.toLocaleLowerCase('ru').includes(deadlineSettingsSearch.toLocaleLowerCase('ru')));
+    body = `<label class="deadline-settings-search">Поиск поля <input data-settings-search type="search" value="${escapeHtml(deadlineSettingsSearch)}"></label><p>Документ и действия доступны всегда. Отмеченные поля показаны в указанном порядке.</p><div class="deadline-settings-list">${keys.map(key => {
+      const index = cfg.fields.indexOf(key), on = index !== -1;
+      return `<div class="deadline-settings-row"><label><input type="checkbox" data-settings-field="${key}" ${on ? 'checked' : ''} ${key === 'document' || key === 'actions' ? 'disabled title="Обязательное поле"' : ''}> ${escapeHtml(DEADLINE_FIELDS[key].label)}</label><span>${on ? `<button type="button" data-field-move="${key}" data-direction="-1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вверх" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-field-move="${key}" data-direction="1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вниз" ${index === cfg.fields.length - 1 ? 'disabled' : ''}>↓</button>` : ''}</span></div>`;
+    }).join('')}</div>`;
+  } else if (deadlineSettingsTab === 'groups' && view === 'table') {
+    body = `<p>Порядок определяет вложенность групп. Сортировка действует внутри последней группы.</p><div class="deadline-settings-list">${cfg.groups.map((key, index) => `<div class="deadline-settings-row"><span>${index + 1}. ${escapeHtml(DEADLINE_FIELDS[key].label)}</span><span><button type="button" data-group-move="${key}" data-direction="-1" aria-label="Переместить выше" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-group-move="${key}" data-direction="1" aria-label="Переместить ниже" ${index === cfg.groups.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-group-remove="${key}" aria-label="Удалить ${escapeHtml(DEADLINE_FIELDS[key].label)}">×</button></span></div>`).join('') || '<p>Группировка не выбрана.</p>'}</div><label>Добавить группировку <select data-settings-add-group><option value="">Выберите поле</option>${DEADLINE_GROUP_FIELDS.filter(k => !cfg.groups.includes(k)).map(k => `<option value="${k}">${escapeHtml(DEADLINE_FIELDS[k].label)}</option>`).join('')}</select></label>`;
+  } else {
+    body = `<label>Поле сортировки <select data-settings-sort>${Object.entries(DEADLINE_FIELDS).filter(([, f]) => !f.noSort).map(([k, f]) => `<option value="${k}" ${cfg.sort === k ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('')}</select></label><label>Направление <select data-settings-direction><option value="asc" ${cfg.direction === 'asc' ? 'selected' : ''}>По возрастанию</option><option value="desc" ${cfg.direction === 'desc' ? 'selected' : ''}>По убыванию</option></select></label><p>Пустые значения отображаются в конце.</p>`;
+  }
+  return `<div class="deadline-settings-backdrop"><section class="deadline-detail-settings" role="dialog" aria-modal="true" aria-labelledby="deadlineSettingsTitle"><div class="deadline-settings-head"><h2 id="deadlineSettingsTitle">Настройки ${view === 'table' ? 'таблицы' : 'карточек'}</h2><button type="button" data-settings-close aria-label="Закрыть">×</button></div><div class="deadline-settings-tabs" role="group" aria-label="Раздел настроек"><button type="button" data-settings-tab="fields" aria-pressed="${deadlineSettingsTab === 'fields'}">Поля</button>${groupTab}<button type="button" data-settings-tab="sort" aria-pressed="${deadlineSettingsTab === 'sort'}">Сортировка</button></div><div class="deadline-settings-content">${deadlineSettingsConflict ? '<p class="deadline-settings-conflict" role="status">Настройки изменились в другом окне. Можно применить свой черновик или <button type="button" data-settings-reload>загрузить сохранённые</button>.</p>' : ''}${body}</div><div class="deadline-settings-foot"><button type="button" class="btn btn-primary" data-settings-apply>Применить</button><button type="button" class="btn btn-ghost" data-settings-close>Отмена</button><button type="button" class="btn btn-ghost" data-settings-reset>Вернуть по умолчанию</button></div></section></div>`;
+}
+function renderDeadlineSettings() {
+  const host = document.getElementById('deadlineSettingsHost');
+  if (host) host.innerHTML = deadlineDraftSettings ? deadlineSettingsMarkup() : '';
+}
+function initDeadlineViewControls() {
+  const widget = document.getElementById('widgetDeadlines');
+  const toolbar = widget.querySelector('.assign-toolbar');
+  toolbar.insertAdjacentHTML('beforebegin', `<div class="deadline-view-toolbar"><strong>Документы</strong><span class="deadline-view-actions"><button type="button" class="btn btn-ghost" data-deadline-view="cards">Карточки</button><button type="button" class="btn btn-ghost" data-deadline-view="table">Таблица</button><button type="button" class="btn btn-ghost" id="deadlineSettingsOpen">Настроить вид</button><span id="deadlineSortLabel"></span></span></div>`);
+  toolbar.insertAdjacentHTML('beforeend', '<div id="deadlineSelectExplanation" class="deadline-select-explanation" role="status"></div>');
+  widget.insertAdjacentHTML('beforeend', '<div id="deadlineSettingsHost"></div>');
+  const host = document.getElementById('deadlineSettingsHost');
+  widget.addEventListener('click', event => {
+    const view = event.target.closest('[data-deadline-view]');
+    if (view) { deadlineViewSettings = readDeadlineSettings(); deadlineViewSettings.view = view.dataset.deadlineView; saveDeadlineSettings(); renderDeadlinePanel(); }
+    if (event.target.closest('#deadlineSettingsOpen')) {
+      document.querySelectorAll('#listDeadline .deadline-detail-value[open]').forEach(details => { details.open = false; });
+      deadlineViewSettings = readDeadlineSettings();
+      deadlineDraftSettings = normalizeDeadlineSettings(deadlineViewSettings); deadlineSettingsTab = 'fields'; deadlineSettingsSearch = ''; deadlineSettingsConflict = false; renderDeadlineSettings();
+      host.querySelector('[data-settings-close]').focus();
+    }
+    const toggle = event.target.closest('[data-deadline-collapse]');
+    if (toggle) { const key = toggle.dataset.deadlineCollapse; if (deadlineCollapsedGroups.has(key)) deadlineCollapsedGroups.delete(key); else deadlineCollapsedGroups.add(key); renderDeadlinePanel(); const next = [...widget.querySelectorAll('[data-deadline-collapse]')].find(x => x.dataset.deadlineCollapse === key); if (next) next.focus(); }
+  });
+  function discardDeadlineDraft() {
+    deadlineDraftSettings = null; deadlineViewSettings = readDeadlineSettings();
+    renderDeadlineSettings(); renderDeadlinePanel(); document.getElementById('deadlineSettingsOpen').focus();
+  }
+  host.addEventListener('click', event => {
+    const el = event.target.closest('button'); if (!el || !deadlineDraftSettings) return;
+    const cfg = deadlineDraftSettings[deadlineDraftSettings.view];
+    if (el.hasAttribute('data-settings-close')) { discardDeadlineDraft(); return; }
+    if (el.hasAttribute('data-settings-apply')) {
+      const draft = normalizeDeadlineSettings(deadlineDraftSettings);
+      const fresh = readDeadlineSettings(); fresh[draft.view] = draft[draft.view]; fresh.view = draft.view;
+      deadlineViewSettings = fresh; deadlineDraftSettings = null; saveDeadlineSettings(); renderDeadlineSettings(); renderDeadlinePanel(); document.getElementById('deadlineSettingsOpen').focus(); return;
+    }
+    if (el.hasAttribute('data-settings-reset')) { const defaults = deadlineDefaultSettings(); deadlineDraftSettings[deadlineDraftSettings.view] = defaults[deadlineDraftSettings.view]; }
+    if (el.hasAttribute('data-settings-reload')) { deadlineDraftSettings = readDeadlineSettings(); deadlineSettingsConflict = false; }
+    if (el.dataset.settingsTab) deadlineSettingsTab = el.dataset.settingsTab;
+    for (const [attribute, array] of [['fieldMove', cfg.fields], ['groupMove', cfg.groups]]) {
+      if (!array || !el.dataset[attribute]) continue;
+      const index = array.indexOf(el.dataset[attribute]), next = index + Number(el.dataset.direction);
+      if (index >= 0 && next >= 0 && next < array.length) [array[index], array[next]] = [array[next], array[index]];
+    }
+    if (el.dataset.groupRemove) cfg.groups = cfg.groups.filter(k => k !== el.dataset.groupRemove);
+    const focusSelector = el.dataset.fieldMove ? `[data-field-move="${el.dataset.fieldMove}"][data-direction="${el.dataset.direction}"]` : el.dataset.groupMove ? `[data-group-move="${el.dataset.groupMove}"][data-direction="${el.dataset.direction}"]` : el.dataset.settingsTab ? `[data-settings-tab="${el.dataset.settingsTab}"]` : '';
+    renderDeadlineSettings();
+    let next = focusSelector && host.querySelector(focusSelector);
+    if (!next || next.disabled) next = el.dataset.fieldMove ? host.querySelector(`[data-field-move="${el.dataset.fieldMove}"]:not(:disabled)`) : el.dataset.groupMove ? host.querySelector(`[data-group-move="${el.dataset.groupMove}"]:not(:disabled)`) : el.dataset.groupRemove ? host.querySelector('[data-settings-add-group]') : null;
+    (next || host.querySelector('[data-settings-tab]') || host.querySelector('[data-settings-close]'))?.focus();
+  });
+  host.addEventListener('change', event => {
+    if (!deadlineDraftSettings) return;
+    const el = event.target, cfg = deadlineDraftSettings[deadlineDraftSettings.view];
+    if (el.dataset.settingsField) { const key = el.dataset.settingsField; if (el.checked && !cfg.fields.includes(key)) cfg.fields.push(key); else if (!el.checked) cfg.fields = cfg.fields.filter(k => k !== key); }
+    if (el.hasAttribute('data-settings-add-group') && DEADLINE_GROUP_FIELDS.includes(el.value) && !cfg.groups.includes(el.value)) cfg.groups.push(el.value);
+    if (el.hasAttribute('data-settings-sort') && Object.hasOwn(DEADLINE_FIELDS, el.value) && !DEADLINE_FIELDS[el.value].noSort) cfg.sort = el.value;
+    if (el.hasAttribute('data-settings-direction')) cfg.direction = el.value === 'desc' ? 'desc' : 'asc';
+    const focusSelector = el.dataset.settingsField ? `[data-settings-field="${el.dataset.settingsField}"]` : el.hasAttribute('data-settings-add-group') ? '[data-settings-add-group]' : el.hasAttribute('data-settings-sort') ? '[data-settings-sort]' : '[data-settings-direction]';
+    renderDeadlineSettings();
+    const next = host.querySelector(focusSelector); if (next) next.focus();
+  });
+  host.addEventListener('input', event => { if (!event.target.hasAttribute('data-settings-search')) return; const pos = event.target.selectionStart; deadlineSettingsSearch = event.target.value; renderDeadlineSettings(); const search = host.querySelector('[data-settings-search]'); search.focus(); search.setSelectionRange(pos, pos); });
+  host.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { discardDeadlineDraft(); event.stopPropagation(); return; }
+    if (event.key === 'Tab') { const controls = [...host.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')]; if (!controls.length) return; if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); } }
+  });
+  window.addEventListener('storage', event => { if (event.key !== DEADLINE_VIEW_KEY) return; if (deadlineDraftSettings) { deadlineSettingsConflict = true; renderDeadlineSettings(); host.querySelector('[data-settings-reload]')?.focus(); } else { deadlineViewSettings = readDeadlineSettings(); renderDeadlinePanel(); } });
+  const list = document.getElementById('listDeadline');
+  list.addEventListener('toggle', event => {
+    if (!event.target.matches('.deadline-detail-value') || !event.target.open) return;
+    list.querySelectorAll('.deadline-detail-value[open]').forEach(details => { if (details !== event.target) details.open = false; });
+  }, true);
+  document.addEventListener('click', event => {
+    if (event.target.closest('.deadline-detail-value')) return;
+    list.querySelectorAll('.deadline-detail-value[open]').forEach(details => { details.open = false; });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || deadlineDraftSettings) return;
+    const open = list.querySelector('.deadline-detail-value[open]');
+    if (open) { open.open = false; open.querySelector('summary')?.focus(); event.stopPropagation(); }
+  });
+}
+function syncDeadlineViewControls() {
+  const widget = document.getElementById('widgetDeadlines');
+  widget.querySelectorAll('[data-deadline-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.deadlineView === deadlineViewSettings.view)));
+  const cfg = deadlineViewSettings[deadlineViewSettings.view];
+  const sort = document.getElementById('deadlineSortLabel');
+  if (sort) sort.textContent = `Сортировка: ${DEADLINE_FIELDS[cfg.sort].label} ${cfg.direction === 'asc' ? '↑' : '↓'}`;
 }
 
 function renderDeadlineAggregate(docs, ready, message, incomplete) {
@@ -1148,12 +1511,13 @@ function renderDeadlineAggregate(docs, ready, message, incomplete) {
   const reset = document.getElementById('deadlineAggregateReset');
   const selectionLabel = document.getElementById('deadlineAggregateSelection');
   const selection = deadlineAggregateSelection;
-
+  const title = kind => kind === 'type' ? 'Тип документа' : 'Подразделение';
   document.getElementById('deadlineGroupByType').setAttribute('aria-pressed', String(deadlineAggregateGrouping === 'type'));
   document.getElementById('deadlineGroupByQueue').setAttribute('aria-pressed', String(deadlineAggregateGrouping === 'queue'));
+  document.getElementById('deadlineAggregateGroupingLabel').textContent = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping].filter(Boolean).map(title).join(' → ');
   reset.hidden = !selection;
   selectionLabel.textContent = selection
-    ? selection.group + (selection.day ? ' · ' + (selection.day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(selection.day)) : '')
+    ? (selection.path || []).map(item => deadlineAggregateGroupLabel(item.kind, item.value)).join(' → ') + (selection.day ? ((selection.path || []).length ? ' · ' : '') + (selection.day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(selection.day)) : '')
     : '';
 
   table.hidden = !ready || !docs.length;
@@ -1165,55 +1529,50 @@ function renderDeadlineAggregate(docs, ready, message, incomplete) {
     if (ready && incomplete) status.textContent += ' Доступна только часть документов.';
     return;
   }
-
-  status.textContent = incomplete
-    ? 'Загружена только часть документов. Сводка и список могут быть неполными.'
-    : '';
-  const groups = new Map();
-  const dates = new Set();
-  for (const doc of docs) {
-    const group = deadlineGroup(doc);
-    const day = deadlineDay(doc.deadline);
-    if (!groups.has(group)) groups.set(group, new Map());
-    const counts = groups.get(group);
-    counts.set(day, (counts.get(day) || 0) + 1);
-    dates.add(day);
-  }
-  const allDates = Array.from(dates).sort((a, b) => {
-    if (a === NO_DEADLINE) return 1;
-    if (b === NO_DEADLINE) return -1;
-    return a.localeCompare(b);
-  });
+  status.textContent = incomplete ? 'Загружена только часть документов. Сводка и список могут быть неполными.' : '';
+  const aggregate = buildDeadlineAggregate(docs, deadlineAggregateGrouping, deadlineAggregateSecondGrouping);
+  const allDates = aggregate.dates;
   const pageCount = Math.ceil(allDates.length / DEADLINE_DATE_PAGE_SIZE);
   deadlineAggregateDatePage = Math.min(deadlineAggregateDatePage, pageCount - 1);
   const start = deadlineAggregateDatePage * DEADLINE_DATE_PAGE_SIZE;
   const visibleDates = allDates.slice(start, start + DEADLINE_DATE_PAGE_SIZE);
   const displayDate = day => day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(day);
-  const groupTitle = deadlineAggregateGrouping === 'type' ? 'Тип документа' : 'Подразделение';
-  thead.innerHTML = '<tr><th scope="col">' + groupTitle + '</th>' +
-    visibleDates.map(day => '<th scope="col">' + displayDate(day) + '</th>').join('') + '</tr>';
-
-  const rows = Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], 'ru'));
-  tbody.innerHTML = rows.map(([group, counts]) => {
-    const encoded = escapeHtml(encodeURIComponent(group));
-    const label = escapeHtml(group);
-    const rowSelected = Boolean(selection && selection.group === group && !selection.day);
-    const name = '<th scope="row"><button type="button" data-aggregate-kind="row" data-key="' + encoded +
-      '" aria-pressed="' + rowSelected + '">' + label + '</button></th>';
-    const cells = visibleDates.map(day => {
-      const count = counts.get(day) || 0;
-      if (!count) return '<td>0</td>';
-      const selected = Boolean(selection && selection.group === group && selection.day === day);
-      return '<td><button type="button" data-aggregate-kind="cell" data-key="' + encoded +
-        '" data-day="' + escapeHtml(day) + '" aria-pressed="' + selected + '" aria-label="' +
-        label + ', ' + displayDate(day) + ': ' + count + '">' + count + '</button></td>';
-    }).join('');
-    return '<tr>' + name + cells + '</tr>';
-  }).join('');
-
+  const groupTitle = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping].filter(Boolean).map(title).join(' / ');
+  thead.innerHTML = '<tr><th scope="col">' + escapeHtml(groupTitle) + '</th>' +
+    visibleDates.map(day => '<th scope="col">' + displayDate(day) + '</th>').join('') + '<th scope="col">Всего за период</th></tr>';
+  function metric(kind, path, day, value, label) {
+    if (!value) return '0';
+    const selected = !!selection && deadlinePathEqual(selection.path, path) && selection.day === day;
+    const key = path.length ? path[path.length - 1].value : '';
+    return '<button type="button" data-aggregate-kind="' + kind + '" data-key="' + escapeHtml(encodeURIComponent(key)) +
+      '" data-path="' + escapeHtml(encodeURIComponent(deadlinePathKey(path))) + '"' +
+      (day ? ' data-day="' + escapeHtml(day) + '"' : '') + ' aria-pressed="' + selected + '" aria-label="' +
+      escapeHtml(label + ': ' + value) + '">' + value + '</button>';
+  }
+  function row(item, path, child) {
+    const groupLabel = deadlineAggregateGroupLabel(path[path.length - 1].kind, item.value);
+    const label = escapeHtml(groupLabel);
+    const encoded = escapeHtml(encodeURIComponent(item.value));
+    const pathAttr = escapeHtml(encodeURIComponent(deadlinePathKey(path)));
+    const selected = !!selection && deadlinePathEqual(selection.path, path) && !selection.day;
+    const name = '<button type="button" data-aggregate-kind="row" data-key="' + encoded + '" data-path="' + pathAttr +
+      '" aria-pressed="' + selected + '">' + label + '</button>';
+    const hasChildren = !child && deadlineAggregateSecondGrouping && item.children.length;
+    const collapsed = deadlineAggregateCollapsed.has(deadlinePathKey(path));
+    const toggle = hasChildren ? '<button type="button" class="deadline-aggregate-toggle" data-aggregate-toggle="' + pathAttr +
+      '" aria-expanded="' + !collapsed + '" aria-label="' + (collapsed ? 'Развернуть ' : 'Свернуть ') + label + '">' + (collapsed ? '▸' : '▾') + '</button>' : '';
+    const cells = visibleDates.map(day => '<td>' + metric('cell', path, day, item.counts.get(day) || 0, groupLabel + ', ' + displayDate(day)) + '</td>').join('');
+    let html = '<tr' + (child ? ' class="deadline-aggregate-child"' : '') + '><th scope="row">' + toggle + name + '</th>' + cells +
+      '<td>' + metric('row-total', path, null, item.total, groupLabel + ', всего за период') + '</td></tr>';
+    if (hasChildren && !collapsed) for (const sub of item.children) html += row(sub, path.concat([{ kind: deadlineAggregateSecondGrouping, value: sub.value }]), true);
+    return html;
+  }
+  let html = aggregate.rows.map(item => row(item, [{ kind: deadlineAggregateGrouping, value: item.value }], false)).join('');
+  html += '<tr class="deadline-aggregate-total"><th scope="row">Всего</th>' + visibleDates.map(day => '<td>' + metric('date-total', [], day, aggregate.dateTotals.get(day), 'Всего за ' + displayDate(day)) + '</td>').join('') +
+    '<td><button type="button" data-aggregate-kind="grand-total" data-key="" data-path="%5B%5D" aria-label="Все документы за период: ' + aggregate.total + '">' + aggregate.total + '</button></td></tr>';
+  tbody.innerHTML = html;
   pagination.hidden = pageCount <= 1;
-  document.getElementById('deadlineAggregatePage').textContent =
-    'Даты ' + (start + 1) + '–' + (start + visibleDates.length) + ' из ' + allDates.length;
+  document.getElementById('deadlineAggregatePage').textContent = 'Даты ' + (start + 1) + '–' + (start + visibleDates.length) + ' из ' + allDates.length;
   document.getElementById('deadlineAggregatePrev').disabled = deadlineAggregateDatePage === 0;
   document.getElementById('deadlineAggregateNext').disabled = deadlineAggregateDatePage >= pageCount - 1;
 }
@@ -1227,8 +1586,7 @@ function renderDeadlinePanel() {
   const baseDocs = ready ? filterAlertDocsByExecutorsUI(overdue ? rawOverdueDocs : rawDatedDocs) : [];
   const selection = deadlineAggregateSelection;
   filteredDeadlineDocs = selection
-    ? baseDocs.filter(doc => deadlineGroup(doc) === selection.group &&
-        (!selection.day || deadlineDay(doc.deadline) === selection.day))
+    ? baseDocs.filter(doc => deadlineMatchesSelection(doc, selection))
     : baseDocs;
   const incomplete = overdue ? loadedOverdueIncomplete : loadedDueIncomplete;
   renderDeadlineAggregate(baseDocs, ready, needsDate ? 'Выберите дату истечения срока.' : error, incomplete);
@@ -1241,43 +1599,126 @@ function renderDeadlinePanel() {
   if (needsDate || error) {
     list.textContent = needsDate ? 'Выберите дату истечения срока.' : error;
   } else {
-    list.innerHTML = ready ? renderDeadlineDetailsTable(filteredDeadlineDocs, 'Deadline') : getSkCardsMarkup();
+    list.innerHTML = ready ? (deadlineViewSettings.view === 'cards' ? renderDeadlineCardsList(filteredDeadlineDocs, 'Deadline') : renderDeadlineDetailsTable(filteredDeadlineDocs, 'Deadline')) : getSkCardsMarkup();
+    syncDeadlineViewControls();
   }
   document.getElementById('btnCsvDeadline').disabled = !filteredDeadlineDocs.length;
   updateAssignToolbarState('Deadline');
 }
 
 function bindDeadlineFilterControls() {
-  const groupingButtons = [
-    ['deadlineGroupByType', 'type'],
-    ['deadlineGroupByQueue', 'queue']
-  ];
-  for (const [id, grouping] of groupingButtons) {
+  const groupingConfig = document.getElementById('deadlineAggregateConfig');
+  const firstGrouping = document.getElementById('deadlineAggregateFirst');
+  const secondGrouping = document.getElementById('deadlineAggregateSecond');
+  const conflictMessage = document.getElementById('deadlineAggregateConflict');
+  const conflictReload = document.getElementById('deadlineAggregateReload');
+  const applyButton = document.getElementById('deadlineAggregateApply');
+  let draftBase = null, draftConflict = false;
+  const currentGrouping = () => ({ first: deadlineAggregateGrouping, second: deadlineAggregateSecondGrouping });
+  const sameGrouping = (a, b) => a && b && a.first === b.first && a.second === b.second;
+  function setAppliedGrouping(grouping) {
+    if (sameGrouping(currentGrouping(), grouping)) return false;
+    deadlineAggregateGrouping = grouping.first;
+    deadlineAggregateSecondGrouping = grouping.second;
+    deadlineAggregateCollapsed.clear();
+    deadlineAggregateSelection = null;
+    deadlineAggregateDatePage = 0;
+    return true;
+  }
+  function showConflict() {
+    draftConflict = true;
+    conflictMessage.hidden = false;
+    conflictReload.hidden = false;
+    applyButton.disabled = true;
+  }
+  function loadDraft() {
+    draftBase = currentGrouping();
+    firstGrouping.value = draftBase.first;
+    secondGrouping.value = draftBase.second;
+    draftConflict = false;
+    conflictMessage.hidden = true;
+    conflictReload.hidden = true;
+    applyButton.disabled = false;
+  }
+  for (const [id, grouping] of [['deadlineGroupByType', 'type'], ['deadlineGroupByQueue', 'queue']]) {
     document.getElementById(id).addEventListener('click', () => {
-      if (deadlineAggregateGrouping === grouping) return;
-      deadlineAggregateGrouping = grouping;
-      deadlineAggregateSelection = null;
-      deadlineAggregateDatePage = 0;
+      groupingConfig.open = false;
+      if (!setAppliedGrouping({ first: grouping, second: '' })) return;
+      saveDeadlineAggregateGrouping();
       renderDeadlinePanel();
     });
   }
+  groupingConfig.addEventListener('toggle', () => {
+    if (groupingConfig.open) {
+      const stored = readDeadlineAggregateGrouping();
+      if (stored && setAppliedGrouping(stored)) renderDeadlinePanel();
+      loadDraft();
+    }
+  });
+  firstGrouping.addEventListener('change', () => {
+    if (secondGrouping.value === firstGrouping.value) secondGrouping.value = '';
+  });
+  secondGrouping.addEventListener('change', () => {
+    if (secondGrouping.value && secondGrouping.value === firstGrouping.value) firstGrouping.value = secondGrouping.value === 'type' ? 'queue' : 'type';
+  });
+  applyButton.addEventListener('click', () => {
+    const stored = readDeadlineAggregateGrouping();
+    if (stored && !sameGrouping(stored, draftBase)) {
+      if (setAppliedGrouping(stored)) renderDeadlinePanel();
+      showConflict();
+      return;
+    }
+    if (draftConflict) return;
+    if (setAppliedGrouping({ first: firstGrouping.value, second: secondGrouping.value })) saveDeadlineAggregateGrouping();
+    groupingConfig.open = false;
+    renderDeadlinePanel();
+  });
+  conflictReload.addEventListener('click', () => {
+    const stored = readDeadlineAggregateGrouping();
+    if (stored && setAppliedGrouping(stored)) renderDeadlinePanel();
+    loadDraft();
+    firstGrouping.focus();
+  });
+  window.addEventListener('storage', event => {
+    if (event.key !== DEADLINE_AGGREGATE_STORAGE_KEY && event.key !== null) return;
+    const stored = readDeadlineAggregateGrouping();
+    if (!stored) return;
+    if (groupingConfig.open && draftBase && !sameGrouping(stored, draftBase)) showConflict();
+    if (setAppliedGrouping(stored)) renderDeadlinePanel();
+  });
+  document.getElementById('deadlineAggregateCancel').addEventListener('click', () => { groupingConfig.open = false; });
+  document.getElementById('deadlineAggregateDefaults').addEventListener('click', () => { firstGrouping.value = 'type'; secondGrouping.value = ''; });
   document.getElementById('deadlineAggregateReset').addEventListener('click', () => {
     deadlineAggregateSelection = null;
     renderDeadlinePanel();
   });
   document.getElementById('deadlineAggregateTable').addEventListener('click', event => {
+    const toggle = event.target.closest('button[data-aggregate-toggle]');
+    if (toggle && toggle.getAttribute('data-aggregate-toggle') != null) {
+      const key = decodeURIComponent(toggle.getAttribute('data-aggregate-toggle'));
+      if (deadlineAggregateCollapsed.has(key)) deadlineAggregateCollapsed.delete(key); else deadlineAggregateCollapsed.add(key);
+      renderDeadlinePanel();
+      const replacement = Array.from(document.querySelectorAll('button[data-aggregate-toggle]')).find(item => item.getAttribute('data-aggregate-toggle') === toggle.getAttribute('data-aggregate-toggle'));
+      if (replacement) replacement.focus();
+      return;
+    }
     const button = event.target.closest('button[data-aggregate-kind]');
     if (!button) return;
+    const kind = button.getAttribute('data-aggregate-kind');
     const group = decodeURIComponent(button.getAttribute('data-key'));
-    const day = button.getAttribute('data-aggregate-kind') === 'cell' ? button.getAttribute('data-day') : null;
+    const pathAttr = button.getAttribute('data-path');
+    const path = pathAttr ? JSON.parse(decodeURIComponent(pathAttr)) : group ? [{ kind: deadlineAggregateGrouping, value: group }] : [];
+    const day = kind === 'cell' || kind === 'date-total' ? button.getAttribute('data-day') : null;
     const selection = deadlineAggregateSelection;
-    deadlineAggregateSelection = selection && selection.group === group && selection.day === day ? null : { group, day };
+    deadlineAggregateSelection = kind === 'grand-total' || (selection && deadlinePathEqual(selection.path, path) && selection.day === day)
+      ? null : { group, path, day };
     renderDeadlinePanel();
     // Rendering replaces table rows; keep keyboard focus on the activated control.
     const buttons = document.getElementById('deadlineAggregateTable').querySelectorAll('button[data-aggregate-kind]');
     const replacement = Array.from(buttons).find(item =>
       item.getAttribute('data-aggregate-kind') === button.getAttribute('data-aggregate-kind') &&
       item.getAttribute('data-key') === button.getAttribute('data-key') &&
+      item.getAttribute('data-path') === button.getAttribute('data-path') &&
       item.getAttribute('data-day') === button.getAttribute('data-day')
     );
     if (replacement) replacement.focus();
@@ -1310,13 +1751,13 @@ function populateDocumentTypeOptions() {
     ...STATE.executors.docs, ...rawOverdueDocs, ...rawDatedDocs,
     ...rawAssignedDocs, ...rawHoldDocs
   ];
-  const types = new Set(docs.map(getDocType));
+  const types = new Set(docs.map(d => deadlineGroup(d, 'type')));
   for (const id of ['exWrapDocType', 'alertDocTypeFilter']) {
     for (const selected of getMultiSelectValues(id)) types.add(selected);
   }
-  const options = Array.from(types).sort();
-  setMultiSelectOptions('exWrapDocType', options);
-  setMultiSelectOptions('alertDocTypeFilter', options);
+  const options = deadlineGroupFilterOptions(types, 'type');
+  setMultiSelectOptions('exWrapDocType', options.values, options.labels);
+  setMultiSelectOptions('alertDocTypeFilter', options.values, options.labels);
 }
 
 function populateDeadlineFilterOptions() {
@@ -1330,10 +1771,10 @@ function populateDeadlineFilterOptions() {
     ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs,
     ...rawInternalRequestsInWork, ...rawInternalRequestsOnHold
   ];
-  const origins = Array.from(new Set(docs.map(getOrigin))).sort();
-  const queues = Array.from(new Set(docs.map(getQueueName))).sort();
-  setMultiSelectOptions('alertOriginFilter', origins);
-  setMultiSelectOptions('alertQueueFilter', queues);
+  const origins = originFilterOptions(new Set(docs.map(getOrigin)));
+  const queues = deadlineGroupFilterOptions(new Set(docs.map(d => deadlineGroup(d, 'queue'))), 'queue');
+  setMultiSelectOptions('alertOriginFilter', origins.values, origins.labels);
+  setMultiSelectOptions('alertQueueFilter', queues.values, queues.labels);
   syncExecutorSharedFilter('exWrapOrigin', 'Origin', false);
   syncExecutorSharedFilter('exWrapQueue', 'Queue', false);
 }
@@ -1354,7 +1795,7 @@ async function requestOperatorsSearch(section, queryText) {
   try {
     await ensureConnectionAndSend(tab.id, { target: 'INJECTOR', type: 'SEARCH_OPERATORS', payload: { section, query: queryText } });
   } catch (err) {
-    if (ddEl) ddEl.innerHTML = `<div class="op-dd-empty" style="color:var(--o3-red);">Ошибка: ${err.message}</div>`;
+    if (ddEl) ddEl.innerHTML = `<div class="op-dd-empty" style="color:var(--o3-red);">Ошибка: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -1377,11 +1818,11 @@ function renderOperatorDropdownItems(section, items) {
   }
   ddEl.innerHTML = items.map(op => {
     const isSel = st.selectedOperator && Number(st.selectedOperator.id) === Number(op.id);
-    const safeName = String(op.fullName || '').replace(/"/g, '&quot;');
-    const safeUpn = String(op.upn || '').replace(/"/g, '&quot;');
-    return `<div class="op-dd-option ${isSel ? 'active' : ''}" data-op-id="${op.id}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
-      <span class="op-dd-name">${op.fullName || op.upn}</span>
-      <span class="op-dd-upn">${op.upn} · ID: ${op.id}</span>
+    const safeName = escapeHtml(op.fullName || '');
+    const safeUpn = escapeHtml(op.upn || '');
+    return `<div class="op-dd-option ${isSel ? 'active' : ''}" data-op-id="${escapeHtml(op.id == null ? '' : op.id)}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
+      <span class="op-dd-name">${escapeHtml(op.fullName || op.upn || '')}</span>
+      <span class="op-dd-upn">${escapeHtml(op.upn || '')} · ID: ${escapeHtml(op.id == null ? '' : op.id)}</span>
     </div>`;
   }).join('');
   ddEl.classList.add('open');
@@ -1390,10 +1831,10 @@ function renderOperatorDropdownItems(section, items) {
 // =========================================================================
 // ЛОГИКА РАССЫЛКИ НАПОМИНАНИЙ В CHATZONE (МОДАЛКА "ДОПОЛНИТЕЛЬНЫЕ ТЕГИ")
 // =========================================================================
-function openPushModalForAlertIds(alertIds) {
-  const idSet = new Set((alertIds || []).map(Number).filter(Boolean));
-  const sourceDocs = filteredDeadlineDocs;
-  const selectedDocs = sourceDocs.filter(d => d.ticket && idSet.has(Number(d.ticket.id)));
+function openPushModalForAlertIds(alertIds, oneDocument = null) {
+  const idSet = new Set((alertIds || []).map(validTicketId).filter(id => id !== null));
+  const sourceDocs = oneDocument ? filteredDeadlineDocs.filter(d => d === oneDocument) : filteredDeadlineDocs;
+  const selectedDocs = sourceDocs.filter(d => idSet.has(validTicketId(d.ticket && d.ticket.id)));
   if (!selectedDocs.length) {
     alert('Выберите хотя бы один документ для отправки уведомления!');
     return;
@@ -1448,9 +1889,9 @@ function renderPushModalTable() {
 
     return `<tr data-push-queue-row="${q.queueKey}">
       <td>
-        <div style="font-weight:700; color:var(--o3-text);">${q.queueName}</div>
+        <div style="font-weight:700; color:var(--o3-text);">${escapeHtml(q.queueName)}</div>
         <div style="font-size:11px; color:var(--o3-text-sec); margin-top:2px;">Документов: <strong>${q.docs.length} шт.</strong></div>
-        <div style="font-size:11px; color:var(--o3-text-sec); margin-top:2px;">Типы: ${typesSummary}</div>
+        <div style="font-size:11px; color:var(--o3-text-sec); margin-top:2px;">Типы: ${escapeHtml(typesSummary)}</div>
       </td>
       <td>
         <div id="chips_${q.queueKey}" class="tag-chips-wrap"></div>
@@ -1469,9 +1910,9 @@ function renderQueueChips(queueKey) {
   if (!wrap || !map) return;
 
   wrap.innerHTML = Array.from(map.values()).map(op => {
-    const safeUpn = op.upn.replace(/"/g, '&quot;');
-    return `<span class="tag-chip" title="${op.fullName} (${op.upn})">
-      ${op.tag} <span style="font-weight:400; opacity:0.85;">(${op.fullName || op.upn})</span>
+    const safeUpn = escapeHtml(op.upn || '');
+    return `<span class="tag-chip" title="${escapeHtml(op.fullName || '')} (${safeUpn})">
+      ${escapeHtml(op.tag || '')} <span style="font-weight:400; opacity:0.85;">(${escapeHtml(op.fullName || op.upn || '')})</span>
       <button type="button" data-remove-chip-q="${queueKey}" data-remove-chip-upn="${safeUpn}" title="Удалить тег">✕</button>
     </span>`;
   }).join('');
@@ -1491,12 +1932,12 @@ function renderPushModalOperatorDropdown(queueKey, items) {
 
   ddEl.innerHTML = items.map(op => {
     const isSel = selectedMap.has(op.upn);
-    const safeName = String(op.fullName || '').replace(/"/g, '&quot;');
-    const safeUpn = String(op.upn || '').replace(/"/g, '&quot;');
+    const safeName = escapeHtml(op.fullName || '');
+    const safeUpn = escapeHtml(op.upn || '');
     const tag = upnToTag(op.upn);
-    return `<div class="op-dd-option ${isSel ? 'active' : ''}" data-push-opt-q="${queueKey}" data-op-id="${op.id}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
-      <span class="op-dd-name">${op.fullName || op.upn} ${isSel ? '✓' : ''}</span>
-      <span class="op-dd-upn">${tag} (${op.upn})</span>
+    return `<div class="op-dd-option ${isSel ? 'active' : ''}" data-push-opt-q="${queueKey}" data-op-id="${escapeHtml(op.id == null ? '' : op.id)}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
+      <span class="op-dd-name">${escapeHtml(op.fullName || op.upn || '')} ${isSel ? '✓' : ''}</span>
+      <span class="op-dd-upn">${escapeHtml(tag)} (${safeUpn})</span>
     </div>`;
   }).join('');
   ddEl.classList.add('open');
@@ -1511,10 +1952,10 @@ function buildQueueMessagesList() {
     const extraTagsStr = extraTagsArr.join(' ');
 
     const lines = q.docs.map(d => {
-      const docNum = d.documentName || d.id;
+      const docNum = d.documentName || getDocumentId(d) || 'Без номера';
       const docType = getDocType(d);
       const docUrl = getCrmRecordUrl(d);
-      const docMarkdownLink = `[${docNum}](${docUrl})`;
+      const docMarkdownLink = docUrl ? `[${docNum}](${docUrl})` : docNum;
       const deadlineKey = deadlineDay(d.deadline);
       const deadlineDate = deadlineKey === NO_DEADLINE ? '—' : formatYMDToRu(deadlineKey);
       const execTag = upnToTag(getOperatorUpn(d));
@@ -1741,7 +2182,7 @@ function setAssignStatusLine(section, text, color = 'var(--o3-blue)') {
     return;
   }
   el.style.color = color;
-  el.innerHTML = `<span>${text}</span>`;
+  el.textContent = text;
   el.classList.add('visible');
 }
 
@@ -1749,43 +2190,47 @@ async function triggerAssignTickets(section, customAlertIds = null) {
   if (panelAccess !== 'ready') return;
   const st = ASSIGN_STATE[section];
   if (!st || st.isAssigning) return;
-
-  if (!st.selectedOperator || !st.selectedOperator.id) {
+  const selected = st.selectedOperator;
+  const operatorId = validTicketId(selected && selected.id);
+  if (operatorId === null) {
     alert('Сначала найдите и выберите оператора из выпадающего списка сверху!');
     const inp = document.getElementById(`opInput${section}`);
     if (inp) inp.focus();
     return;
   }
-
-  const alertIds = customAlertIds || Array.from(st.selectedAlertIds);
+  // Freeze both the recipient and the exact IDs before any asynchronous work.
+  const operator = { ...selected, id: operatorId };
+  const visibleIds = new Set(filteredDeadlineDocs.map(d => validTicketId(d.ticket && d.ticket.id)).filter(id => id !== null));
+  const requested = customAlertIds || Array.from(st.selectedAlertIds);
+  const alertIds = Array.from(new Set(requested.map(validTicketId).filter(id => id !== null && visibleIds.has(id))));
   if (!alertIds.length) {
     alert('Отметьте галочками хотя бы один документ для назначения!');
     return;
   }
-
-  const tab = await findSedTab();
-  if (panelAccess !== 'ready') return;
-  if (!tab) return alert('Не найдена открытая вкладка https://crm.bank.ozon.ru/!');
-
+  const requestId = crypto.randomUUID();
   st.isAssigning = true;
+  st.assignmentRequestId = requestId;
+  st.lastAssignmentCompletedId = null;
   updateAssignToolbarState(section);
-  setAssignStatusLine(section, `Назначение 0 из ${alertIds.length} док. на ${st.selectedOperator.fullName}...`);
-
+  setAssignStatusLine(section, `Назначение 0 из ${alertIds.length} док. на ${operator.fullName}...`);
+  let sent = false;
   try {
+    const tab = await findSedTab();
+    if (panelAccess !== 'ready') return;
+    if (!tab) { alert('Не найдена открытая вкладка https://crm.bank.ozon.ru/!'); return; }
     await ensureConnectionAndSend(tab.id, {
-      target: 'INJECTOR',
-      type: 'ASSIGN_TICKETS',
-      payload: { section, alertIds, operator: st.selectedOperator }
+      target: 'INJECTOR', type: 'ASSIGN_TICKETS', payload: { section, alertIds, operator, requestId }
     });
+    sent = true;
   } catch (err) {
-    st.isAssigning = false;
-    updateAssignToolbarState(section);
     setAssignStatusLine(section, `Ошибка отправки команды: ${err.message}`, 'var(--o3-red)');
+  } finally {
+    if (!sent && st.assignmentRequestId === requestId) { st.isAssigning = false; st.assignmentRequestId = null; updateAssignToolbarState(section); }
   }
 }
 
 function applyLocalTicketAssignment(alertIds, operator, operatorInfo) {
-  const idSet = new Set((alertIds || []).map(Number));
+  const idSet = new Set((alertIds || []).map(validTicketId).filter(id => id !== null));
   if (!idSet.size || !operator) return;
 
   const nowIso = new Date().toISOString();
@@ -1800,8 +2245,8 @@ function applyLocalTicketAssignment(alertIds, operator, operatorInfo) {
 
   const updateDoc = (d) => {
     const t = d.ticket || {};
-    const tid = Number(t.id);
-    if (!tid || !idSet.has(tid)) return false;
+    const tid = validTicketId(t.id);
+    if (tid === null || !idSet.has(tid)) return false;
     t.operator = { id: Number(operator.id), upn: operator.upn };
     t.status = 'ASSIGNED';
     d.updatedAt = nowIso;
@@ -1818,14 +2263,16 @@ function applyLocalTicketAssignment(alertIds, operator, operatorInfo) {
 
   const existingAssignedMap = new Map();
   rawAssignedDocs.forEach(d => {
-    if (d && d.id) existingAssignedMap.set(d.id, d);
+    const id = getDocumentId(d);
+    if (id) existingAssignedMap.set(id, d);
     updateDoc(d);
   });
 
   newlyAssignedDocs.forEach(d => {
-    if (d && d.id && !existingAssignedMap.has(d.id)) {
+    const id = getDocumentId(d);
+    if (d && (id ? !existingAssignedMap.has(id) : !rawAssignedDocs.includes(d))) {
       rawAssignedDocs.push(d);
-      existingAssignedMap.set(d.id, d);
+      if (id) existingAssignedMap.set(id, d);
     }
   });
 }
@@ -1846,8 +2293,8 @@ function bindAssignSectionEvents(section) {
       st.selectedAlertIds.clear();
       if (e.target.checked) {
         docs.forEach(d => {
-          const aid = Number(d.ticket && d.ticket.id);
-          if (aid) st.selectedAlertIds.add(aid);
+          const aid = validTicketId(d.ticket && d.ticket.id);
+          if (aid !== null) st.selectedAlertIds.add(aid);
         });
       }
       renderDeadlinePanel();
@@ -1917,13 +2364,16 @@ function bindAssignSectionEvents(section) {
     listEl.addEventListener('change', (e) => {
       const chk = e.target.closest(`[data-doc-check="${section}"]`);
       if (!chk) return;
-      const alertId = Number(chk.getAttribute('data-alert-id'));
-      if (!alertId) return;
+      const alertId = validTicketId(chk.getAttribute('data-alert-id'));
+      if (alertId === null) return;
       if (chk.checked) st.selectedAlertIds.add(alertId);
       else st.selectedAlertIds.delete(alertId);
 
-      const card = chk.closest('.doc-card');
-      if (card) card.classList.toggle('selected-doc', chk.checked);
+      listEl.querySelectorAll(`[data-doc-check="${section}"][data-alert-id="${alertId}"]`).forEach(other => {
+        other.checked = chk.checked;
+        const card = other.closest('.doc-card');
+        if (card) card.classList.toggle('selected-doc', chk.checked);
+      });
       updateAssignToolbarState(section);
     });
 
@@ -1932,8 +2382,8 @@ function bindAssignSectionEvents(section) {
       if (singleBtn) {
         e.preventDefault();
         e.stopPropagation();
-        const alertId = Number(singleBtn.getAttribute('data-alert-id'));
-        if (alertId) triggerAssignTickets(section, [alertId]);
+        const alertId = validTicketId(singleBtn.getAttribute('data-alert-id'));
+        if (alertId !== null) triggerAssignTickets(section, [alertId]);
         return;
       }
 
@@ -1941,8 +2391,10 @@ function bindAssignSectionEvents(section) {
       if (pushSingleBtn) {
         e.preventDefault();
         e.stopPropagation();
-        const alertId = Number(pushSingleBtn.getAttribute('data-alert-id'));
-        if (alertId) openPushModalForAlertIds([alertId]);
+        const alertId = validTicketId(pushSingleBtn.getAttribute('data-alert-id'));
+        const token = pushSingleBtn.getAttribute('data-doc-token');
+        const doc = filteredDeadlineDocs.find(item => deadlineDocumentToken(item) === token);
+        if (alertId !== null && doc) openPushModalForAlertIds([alertId], doc);
       }
     });
   }
@@ -2058,23 +2510,27 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === 'SEARCH_OPERATORS_ERROR' && msg.payload) {
     const ddEl = document.getElementById(`opDd${msg.payload.section}`);
     if (ddEl) {
-      ddEl.innerHTML = `<div class="op-dd-empty" style="color:var(--o3-red);">Ошибка: ${msg.payload.message}</div>`;
+      ddEl.innerHTML = `<div class="op-dd-empty" style="color:var(--o3-red);">Ошибка: ${escapeHtml(msg.payload.message)}</div>`;
       ddEl.classList.add('open');
     }
     return;
   }
   if (msg.type === 'ASSIGN_TICKETS_PROGRESS' && msg.payload) {
-    const { section, current, total, alertID } = msg.payload;
+    const { section, requestId, current, total, alertID } = msg.payload;
+    const st = ASSIGN_STATE[section];
+    if (!requestId || !st || !st.isAssigning || st.assignmentRequestId !== requestId) return;
     setAssignStatusLine(section, `Назначение ${current} из ${total} (Ticket ID: ${alertID})...`);
     return;
   }
   if (msg.type === 'ASSIGN_TICKETS_RESULT' && msg.payload) {
-    const { section, operator, operatorInfo, succeededAlertIds, failedItems } = msg.payload;
+    const { section, requestId, operator, operatorInfo, succeededAlertIds, failedItems } = msg.payload;
     const st = ASSIGN_STATE[section];
-    if (st) {
-      st.isAssigning = false;
-      (succeededAlertIds || []).forEach(id => st.selectedAlertIds.delete(Number(id)));
-    }
+    // The bridge broadcasts events to every panel: only the originator may finish this request.
+    if (!requestId || !st || !st.isAssigning || st.assignmentRequestId !== requestId) return;
+    st.isAssigning = false;
+    st.assignmentRequestId = null;
+    st.lastAssignmentCompletedId = requestId;
+    (succeededAlertIds || []).forEach(id => { const valid = validTicketId(id); if (valid !== null) st.selectedAlertIds.delete(valid); });
     if (succeededAlertIds && succeededAlertIds.length > 0) {
       applyLocalTicketAssignment(succeededAlertIds, operator, operatorInfo);
       populateDropdowns('executors');
@@ -2089,7 +2545,7 @@ chrome.runtime.onMessage.addListener((msg) => {
       setAssignStatusLine(section, `Назначено: ${succeededAlertIds.length}, ошибок: ${failedItems.length} (см. лог внизу)`, 'var(--o3-amber)');
     }
     setTimeout(() => {
-      if (ASSIGN_STATE[section] && !ASSIGN_STATE[section].isAssigning) setAssignStatusLine(section, '');
+      if (ASSIGN_STATE[section] && !ASSIGN_STATE[section].isAssigning && ASSIGN_STATE[section].lastAssignmentCompletedId === requestId) setAssignStatusLine(section, '');
     }, 5000);
     return;
   }
@@ -2117,13 +2573,13 @@ function populateDropdowns(mode) {
 
   documentSourceDocs.forEach(d => {
     entities.add(getLegalEntity(d));
-    docTypes.add(getDocType(d));
+    docTypes.add(deadlineGroup(d, 'type'));
     getMarksArray(d).forEach(m => marks.add(m));
   });
   sourceDocs.forEach(d => {
     groups.add(getGroupByMode(d, mode));
     persons.add(getPersonByMode(d, mode));
-    queues.add(getQueueName(d));
+    queues.add(deadlineGroup(d, 'queue'));
     origins.add(getOrigin(d));
   });
 
@@ -2134,11 +2590,16 @@ function populateDropdowns(mode) {
   setMultiSelectOptions(`${p}WrapEntity`, Array.from(entities).sort());
   setMultiSelectOptions(`${p}WrapHeading`, ['INCOMING', 'OUTGOING'], { 'INCOMING': 'Входящие (INCOMING)', 'OUTGOING': 'Исходящие (OUTGOING)' });
   if (mode === 'executors') populateDocumentTypeOptions();
-  else setMultiSelectOptions(`${p}WrapDocType`, Array.from(docTypes).sort());
+  else {
+    const options = deadlineGroupFilterOptions(docTypes, 'type');
+    setMultiSelectOptions(`${p}WrapDocType`, options.values, options.labels);
+  }
   setMultiSelectOptions(`${p}WrapGroup`, Array.from(groups).sort());
   setMultiSelectOptions(`${p}WrapPerson`, Array.from(persons).sort());
-  setMultiSelectOptions(`${p}WrapQueue`, Array.from(queues).sort());
-  setMultiSelectOptions(`${p}WrapOrigin`, Array.from(origins).sort());
+  const queueOptions = deadlineGroupFilterOptions(queues, 'queue');
+  setMultiSelectOptions(`${p}WrapQueue`, queueOptions.values, queueOptions.labels);
+  const originOptions = originFilterOptions(origins);
+  setMultiSelectOptions(`${p}WrapOrigin`, originOptions.values, originOptions.labels);
   setMultiSelectOptions(`${p}WrapMark`, ['__ANY__', '__NONE__', ...Array.from(marks).sort()], { '__ANY__': 'С метками', '__NONE__': 'Без меток' });
 }
 
@@ -2224,10 +2685,10 @@ function renderWidgetTable(mode) {
     if (selectedResults?.size && !selectedResults.has(getDocumentResult(d))) return false;
     if (selEntities.size > 0 && !selEntities.has(getLegalEntity(d))) return false;
     if (selHeadings.size > 0 && !selHeadings.has(d.heading || '')) return false;
-    if (selDocTypes.size > 0 && !selDocTypes.has(getDocType(d))) return false;
+    if (!matchesDeadlineGroupFilter(d, 'type', selDocTypes)) return false;
     if (selGroups.size > 0 && !selGroups.has(getGroupByMode(d, mode))) return false;
     if (selPersons.size > 0 && !selPersons.has(getPersonByMode(d, mode))) return false;
-    if (selQueues.size > 0 && !selQueues.has(getQueueName(d))) return false;
+    if (!matchesDeadlineGroupFilter(d, 'queue', selQueues)) return false;
     if (selOrigins.size > 0 && !selOrigins.has(getOrigin(d))) return false;
     if (selMarks.size > 0) {
       const mks = getMarksArray(d);
@@ -2250,7 +2711,7 @@ function renderWidgetTable(mode) {
   const matchesInternalRequestFilters = (d) =>
     (internalRequestGroups.size === 0 || internalRequestGroups.has(getOperatorGroup(d))) &&
     (internalRequestPeople.size === 0 || internalRequestPeople.has(getOperatorLabel(d))) &&
-    (internalRequestQueues.size === 0 || internalRequestQueues.has(getQueueName(d))) &&
+    matchesDeadlineGroupFilter(d, 'queue', internalRequestQueues) &&
     (internalRequestOrigins.size === 0 || internalRequestOrigins.has(getOrigin(d)));
   const filteredInternalRequests = isExec ? rawClosedInternalRequestDocs.filter(matchesInternalRequestFilters) : [];
   const filteredInternalRequestsInWork = isExec ? rawInternalRequestsInWork.filter(matchesInternalRequestFilters) : [];
@@ -2711,7 +3172,7 @@ function renderDrawerList(q) {
     const t = d.ticket || {};
     const corr = d.correspondent || {};
     const hay = [
-      d.documentName, d.id, d.documentTypeName, t.id, t.status, formatTicketStatusRu(t.status),
+      d.documentName, getDocumentId(d), d.documentTypeName, t.id, t.status, formatTicketStatusRu(t.status),
       getOperatorLabel(d), getCreatorLabel(d), corr.fullName, ...getMarksArray(d)
     ].join(' ').toLowerCase();
     return hay.includes(query);
@@ -2728,7 +3189,7 @@ function renderDrawerList(q) {
   listEl.innerHTML = sortedMatched.map(d => {
     const t = d.ticket || {};
     const corr = d.correspondent || {};
-    const docTitle = d.isInternalRequest ? `Запрос №${getInternalRequestId(d)}` : d.documentName || d.id;
+    const docTitle = d.isInternalRequest ? `Запрос №${getInternalRequestId(d) || 'Без номера'}` : d.documentName || getDocumentId(d) || 'Без номера';
     const linkTitle = d.isInternalRequest ? 'Открыть внутренний запрос в CRM' : 'Открыть карточку документа в СЭД';
     const docUrl = getCrmRecordUrl(d);
     const marksHtml = getMarksArray(d).map(m => `<span class="mark-pill">${m}</span>`).join('');
@@ -2739,7 +3200,7 @@ function renderDrawerList(q) {
 
     return `<div class="doc-card">
       <div class="doc-top">
-        <a href="${escapeHtml(docUrl)}" target="_blank" rel="noopener" title="${linkTitle}">${d.isInternalRequest ? CHATZONE_ICON_SVG : DOC_ICON_SVG}<span>${escapeHtml(docTitle)} (Открыть ↗)</span></a>
+        ${docUrl ? `<a href="${escapeHtml(docUrl)}" target="_blank" rel="noopener" title="${linkTitle}">${d.isInternalRequest ? CHATZONE_ICON_SVG : DOC_ICON_SVG}<span>${escapeHtml(docTitle)} (Открыть ↗)</span></a>` : `<span title="Ссылка недоступна: нет ID">${escapeHtml(docTitle)}</span>`}
         <div class="doc-badges-row">
           ${getHeadingBadgeHtml(d.heading)}
           <span class="dir-badge badge-entity">ЮЛ: ${getLegalEntity(d)}</span>
@@ -3046,7 +3507,7 @@ document.getElementById('btnDrCsv').onclick = () => {
       'Номер_Документа': d.documentName || '',
       'Юрлицо_Финтеха': getLegalEntity(d),
       'Ссылка_На_Документ': getCrmRecordUrl(d),
-      'ID_Документа': d.id,
+      'ID_Документа': getDocumentId(d),
       ...(activeDrawerMode === 'registrars' ? { 'Результат': getDocumentResult(d) } : {}),
       'Направление': formatHeadingRu(d.heading),
       'Тип_Документа': getDocType(d),
@@ -3190,6 +3651,7 @@ function initDashboard() {
 
   bindWidgetEvents('executors');
   bindWidgetEvents('registrars');
+  initDeadlineViewControls();
   bindDeadlineFilterControls();
   bindAssignSectionEvents('Deadline');
 

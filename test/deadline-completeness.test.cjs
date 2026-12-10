@@ -23,6 +23,13 @@ async function scenario(kind) {
       assert.equal(request.pagination.perPage, 20, 'perPage searchDocuments');
       if (kind === 'malformed') return { ok: true, json: async () => ({ errors: [{ message: 'GraphQL failed' }], data: { searchSedDocuments: null } }) };
       if (kind === 'empty') return { ok: true, json: async () => ({ data: { searchSedDocuments: { documents: [], cursors: { next: null } } } }) };
+      if (kind === 'overlap') {
+        const page = calls.length;
+        const documents = page === 1
+          ? [{ id: 'one', ticket: { id: 11 } }, { id: 'two', ticket: { id: 11 } }, { ticket: {} }]
+          : [{ id: 'two', ticket: { id: 11 } }, { id: 'three', ticket: {} }, { ticket: {} }];
+        return { ok: true, json: async () => ({ data: { searchSedDocuments: { documents, cursors: { next: page === 1 ? 'next' : null } } } }) };
+      }
       const page = calls.length;
       const documents = Array.from({ length: 20 }, (_, i) => ({ id: (page - 1) * 20 + i + 1 }));
       const cursor = page < maxPages || kind === 'truncated' ? 'cursor-' + page : null;
@@ -56,4 +63,11 @@ test('deadline search distinguishes complete, partial, empty and malformed resul
   assert.ok(truncated.result.error || truncated.result.incomplete || truncated.result.partial, 'продолжение после 4000 документов должно быть явно обозначено');
   assert.equal(truncated.result.dueTodayDocs.length, 4000);
   assert.equal(truncated.result.incomplete, true);
+});
+
+test('deadline search deduplicates repeated document IDs but not ticket IDs or missing IDs', async () => {
+  const { result, calls } = await scenario('overlap');
+  assert.equal(calls.length, 2);
+  assert.equal(result.dueTodayDocs.length, 5);
+  assert.deepEqual(Array.from(result.dueTodayDocs, doc => doc.id || null), ['one', 'two', null, 'three', null]);
 });

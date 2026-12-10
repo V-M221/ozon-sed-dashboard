@@ -242,6 +242,68 @@
     .deadline-period button:hover { background: var(--o3-blue-light); }
     .deadline-period button[aria-pressed="true"] { color: var(--o3-on-brand); background: var(--o3-brand); }
 
+    .deadline-aggregate {
+      padding: 6px 8px 8px; border-top: 1px solid var(--o3-border-light);
+    }
+    .deadline-aggregate-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px;
+    }
+    .deadline-aggregate-tabs {
+      display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px;
+      background: var(--o3-surface-hover);
+    }
+    .deadline-aggregate-tabs button {
+      border: 0; border-radius: 6px; padding: 5px 8px;
+      background: transparent; color: var(--o3-text-sec);
+      font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .deadline-aggregate-tabs button:hover { background: var(--o3-blue-light); }
+    .deadline-aggregate-tabs button[aria-pressed="true"] {
+      background: var(--o3-brand); color: var(--o3-on-brand);
+    }
+    .deadline-aggregate-pagination {
+      display: flex; align-items: center; justify-content: flex-end; gap: 7px;
+      padding-top: 6px; color: var(--o3-text-sec);
+    }
+    .deadline-aggregate-pagination .btn { padding: 3px 8px; }
+    .deadline-aggregate-selection {
+      color: var(--o3-text-sec); overflow-wrap: anywhere;
+    }
+    .deadline-aggregate-status {
+      margin: 4px 2px; color: var(--o3-text-sec); line-height: 1.4;
+    }
+    .deadline-aggregate-scroll {
+      overflow: auto; max-height: 260px; border: 1px solid var(--o3-border-light);
+      border-radius: 7px; scrollbar-width: thin;
+    }
+    #deadlineAggregateTable { width: max-content; min-width: 100%; font-size: 11.5px; }
+    #deadlineAggregateTable th, #deadlineAggregateTable td {
+      height: 28px; min-width: 76px; padding: 3px 6px; text-align: center;
+      border-right: 1px solid var(--o3-border-light);
+    }
+    #deadlineAggregateTable thead th {
+      position: sticky; top: 0; z-index: 2; background: var(--o3-surface-hover);
+      color: var(--o3-text-sec); font-weight: 600; white-space: nowrap;
+    }
+    #deadlineAggregateTable tr > :first-child {
+      position: sticky; left: 0; z-index: 1; min-width: 180px; max-width: 300px;
+      background: var(--o3-surface); text-align: left;
+    }
+    #deadlineAggregateTable thead tr > :first-child {
+      z-index: 3; background: var(--o3-surface-hover);
+    }
+    #deadlineAggregateTable button[data-aggregate-kind] {
+      border: 0; border-radius: 5px; background: transparent; color: var(--o3-blue);
+      padding: 3px 6px; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    #deadlineAggregateTable button[data-aggregate-kind="row"] {
+      display: block; max-width: 100%; text-align: left; overflow-wrap: anywhere;
+    }
+    #deadlineAggregateTable button[data-aggregate-kind]:hover { background: var(--o3-blue-light); }
+    #deadlineAggregateTable button[data-aggregate-kind][aria-pressed="true"] {
+      color: var(--o3-on-brand); background: var(--o3-brand);
+    }
+
     .assign-toolbar {
       padding: 5px 8px; background: var(--o3-surface);
       border-top: 1px solid var(--o3-border-light); border-bottom: 1px solid var(--o3-border);
@@ -318,6 +380,32 @@
 
     .alert-body {
       border-radius: 0 0 11px 11px;
+    }
+    #listDeadline {
+      overflow: auto; max-height: 60vh; scrollbar-width: thin;
+    }
+    #listDeadline .deadline-details-table {
+      width: max-content; min-width: 100%; font-size: 11.5px;
+    }
+    #listDeadline .deadline-details-table th,
+    #listDeadline .deadline-details-table td {
+      padding: 5px 8px; text-align: left; vertical-align: middle;
+      border-right: 1px solid var(--o3-border-light);
+    }
+    #listDeadline .deadline-details-table th {
+      position: sticky; top: 0; z-index: 1; white-space: nowrap;
+      color: var(--o3-text-sec); background: var(--o3-surface-hover); font-weight: 600;
+    }
+    #listDeadline .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
+    #listDeadline .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
+    #listDeadline .deadline-details-table td { min-width: 80px; max-width: 260px; overflow-wrap: anywhere; }
+    #listDeadline .deadline-details-table td:first-child { min-width: 36px; text-align: center; }
+    #listDeadline .deadline-details-table .deadline-detail-link {
+      color: var(--o3-blue); text-decoration: none; font-weight: 600;
+    }
+    #listDeadline .deadline-details-table .deadline-detail-link:hover { text-decoration: underline; }
+    #listDeadline .deadline-details-table .deadline-detail-actions {
+      min-width: 74px; white-space: nowrap;
     }
     .doc-card.selected-doc {
       background: var(--o3-blue-light);
@@ -833,9 +921,32 @@
         </div>
         <input type="date" id="dueTargetDate" class="inline-due-date" aria-label="Дата истечения срока" hidden>
         <div id="alertDocTypeFilter" class="o3-field" data-label="Тип документа"></div>
+        <div id="alertHeadingFilter" class="o3-field" data-label="Направление"></div>
         <div id="alertOriginFilter" class="o3-field" data-label="Происхождение"></div>
         <div id="alertQueueFilter" class="o3-field" data-label="Очередь"></div>
         <button id="btnCsvDeadline" class="btn btn-ghost" title="Скачать показанные документы" disabled>CSV</button>
+      </div>
+      <div id="deadlineAggregate" class="deadline-aggregate">
+        <div class="deadline-aggregate-toolbar">
+          <div class="deadline-aggregate-tabs" role="group" aria-label="Группировка документов">
+            <button type="button" id="deadlineGroupByType" aria-pressed="true">По типам документов</button>
+            <button type="button" id="deadlineGroupByQueue" aria-pressed="false">По подразделениям</button>
+          </div>
+          <span id="deadlineAggregateSelection" class="deadline-aggregate-selection" role="status"></span>
+          <button type="button" id="deadlineAggregateReset" class="btn btn-ghost" hidden>Сбросить выбор</button>
+        </div>
+        <p id="deadlineAggregateStatus" class="deadline-aggregate-status" role="status"></p>
+        <div class="deadline-aggregate-scroll" role="region" aria-label="Распределение документов по срокам" tabindex="0">
+          <table id="deadlineAggregateTable" aria-label="Распределение документов по срокам">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="deadlineAggregatePagination" class="deadline-aggregate-pagination" aria-label="Страницы дат" hidden>
+          <button type="button" id="deadlineAggregatePrev" class="btn btn-ghost">Назад</button>
+          <span id="deadlineAggregatePage" role="status"></span>
+          <button type="button" id="deadlineAggregateNext" class="btn btn-ghost">Далее</button>
+        </div>
       </div>
       <div class="assign-toolbar">
         <label class="assign-select-all">
@@ -853,7 +964,7 @@
         </div>
         <div id="assignStatusDeadline" class="assign-status-line"></div>
       </div>
-      <div id="listDeadline" class="alert-body"></div>
+      <div id="listDeadline" class="alert-body" tabindex="0" role="region" aria-label="Список документов"></div>
   </section>
 
   <!-- ======================================================================= -->

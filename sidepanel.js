@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.20';
+const PANEL_BUILD_VERSION = '3.1.21';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -39,6 +39,13 @@ let loadedDueYMD = '';
 let activeDueRequest = '';
 let loadedOverdueYMD = '';
 let dueDateError = '';
+let loadedDueIncomplete = false;
+let loadedOverdueIncomplete = false;
+let deadlineAggregateGrouping = 'type';
+let deadlineAggregateSelection = null;
+let deadlineAggregateDatePage = 0;
+const DEADLINE_DATE_PAGE_SIZE = 14;
+const NO_DEADLINE = '__NO_DEADLINE__';
 
 const ASSIGN_STATE = {
   Deadline: { selectedAlertIds: new Set(), selectedOperator: null, searchResults: [], isAssigning: false, debounceTimer: null }
@@ -131,12 +138,13 @@ function buildPersonActionButtonsHtml(upn) {
   const cleanUpn = String(upn).trim();
   const username = cleanUpn.split('@')[0].trim();
   if (!username) return '';
-  const safeUpn = cleanUpn.replace(/"/g, '&quot;');
+  const safeUpn = escapeHtml(cleanUpn);
+  const safeUsername = escapeHtml(username);
   const chatUrl = `${CHATZONE_BASE_URL}${encodeURIComponent(username)}`;
 
   return `<span class="op-actions">
-    <button type="button" class="icon-action-btn" data-copy-upn="${safeUpn}" title="Скопировать логин: ${safeUpn}">${COPY_ICON_SVG}</button>
-    <a class="icon-action-btn" href="${chatUrl}" target="_blank" data-chatzone-link="1" title="Написать в Chatzone (@${username})">${CHATZONE_ICON_SVG}</a>
+    <button type="button" class="icon-action-btn" data-copy-upn="${safeUpn}" title="Скопировать логин: ${safeUpn}" aria-label="Скопировать логин ${safeUpn}">${COPY_ICON_SVG}</button>
+    <a class="icon-action-btn" href="${chatUrl}" target="_blank" data-chatzone-link="1" title="Написать в Chatzone (@${safeUsername})" aria-label="Написать в Chatzone @${safeUsername}">${CHATZONE_ICON_SVG}</a>
   </span>`;
 }
 
@@ -391,6 +399,7 @@ function syncExecutorSharedFilter(sourceId, kind, rerender = true) {
   if (!source) return;
   const targetIds = {
     DocType: ['exWrapDocType', 'alertDocTypeFilter'],
+    Heading: ['exWrapHeading', 'alertHeadingFilter'],
     Queue: ['exWrapQueue', 'alertQueueFilter'],
     Origin: ['exWrapOrigin', 'alertOriginFilter']
   }[kind];
@@ -920,6 +929,26 @@ async function requestOperatorStatuses(mode) {
 }
 
 const moscowDayFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' });
+
+function deadlineDay(value) {
+  if (!value) return NO_DEADLINE;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? NO_DEADLINE : moscowDayFormatter.format(date);
+}
+
+function formatDeadlineDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString('ru-RU', {
+    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  }).replace(',', '');
+}
+
+function deadlineGroup(doc) {
+  return deadlineAggregateGrouping === 'type' ? getDocType(doc) : getQueueName(doc);
+}
 function moscowDate(dayOffset = 0) {
   return moscowDayFormatter.format(Date.now() + dayOffset * 86400000);
 }
@@ -936,7 +965,11 @@ async function changeDeadlinePeriod(period, force = false) {
   const date = getDeadlineDate();
   const sameView = previousPeriod === period && date === targetDueYMD;
   if (sameView && activeDueRequest && !force) return;
-  if (!sameView) ASSIGN_STATE.Deadline.selectedAlertIds.clear();
+  if (!sameView) {
+    ASSIGN_STATE.Deadline.selectedAlertIds.clear();
+    deadlineAggregateSelection = null;
+    deadlineAggregateDatePage = 0;
+  }
   const dateInput = document.getElementById('dueTargetDate');
   dateInput.hidden = period !== 'custom';
   document.querySelectorAll('[data-period]').forEach(btn => {
@@ -1048,50 +1081,141 @@ function updateAssignToolbarState(section) {
   }
 }
 
-function renderDeadlineCardsList(docs, section) {
-  if (!docs || docs.length === 0) {
-    return `<div style="padding:14px; color:var(--o3-text-sec);">Документов не найдено.</div>`;
-  }
+function renderDeadlineDetailsTable(docs, section) {
   const st = ASSIGN_STATE[section];
-  const sorted = [...docs].sort((a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0));
+  const sorted = [...(docs || [])].sort((a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0));
 
-  return sorted.map(d => {
+  const rows = sorted.map(d => {
     const t = d.ticket || {};
     const alertId = Number(t.id || 0);
     const isChecked = st && alertId && st.selectedAlertIds.has(alertId);
-    const corr = d.correspondent || {};
-    const docTitle = d.documentName || d.id;
-    const docUrl = getCrmRecordUrl(d);
-    const marksHtml = getMarksArray(d).map(m => `<span class="mark-pill">${m}</span>`).join('');
-
-    const creatorActions = buildPersonActionButtonsHtml(getCreatorUpn(d));
-    const operatorActions = buildPersonActionButtonsHtml(getOperatorUpn(d));
-
-    return `<div class="doc-card ${isChecked ? 'selected-doc' : ''}" data-card-alert-id="${alertId}">
-      <div class="doc-top">
-        <div style="display:flex; align-items:center; gap:7px;">
-          ${alertId ? `<input type="checkbox" class="doc-check-input" data-doc-check="${section}" data-alert-id="${alertId}" ${isChecked ? 'checked' : ''} aria-label="Выбрать документ ${escapeHtml(docTitle)}">` : ''}
-          <a href="${docUrl}" target="_blank" title="Открыть карточку документа в СЭД">${DOC_ICON_SVG}<span>${docTitle} ↗</span></a>
-        </div>
-        <div class="doc-badges-row">
-          ${alertId ? `<button type="button" class="btn-single-assign" data-single-assign="${section}" data-alert-id="${alertId}" title="Назначить этот документ на выбранного сверху оператора">${ASSIGN_ICON_SVG}</button>` : ''}
-          ${alertId ? `<button type="button" class="btn-single-push" data-single-push="${section}" data-alert-id="${alertId}" title="Отправить напоминание по этому документу в Chatzone">${BELL_ICON_SVG}</button>` : ''}
-          ${getHeadingBadgeHtml(d.heading)}
-          <span class="dir-badge badge-entity">ЮЛ: ${getLegalEntity(d)}</span>
-          <span class="dir-badge badge-status">${formatTicketStatusRu(t.status)}</span>
-        </div>
-      </div>
-      <div class="doc-meta">
-        <div><strong>Дедлайн:</strong> <span style="font-weight:700;">${formatDateTimeRu(d.deadline)}</span> · <strong>Создан:</strong> ${formatDateTimeRu(d.createdAt)}</div>
-        <div><strong>Тип:</strong> ${getDocType(d)} · <strong>Очередь:</strong> ${getQueueName(d)} · <strong>Ticket ID:</strong> ${t.id || '—'}</div>
-        <div><strong>Происхождение:</strong> ${escapeHtml(getOrigin(d))}</div>
-        <div><strong>Исполнитель:</strong> ${formatOperatorHtml(d)}${operatorActions}</div>
-        <div><strong>Регистратор:</strong> ${getCreatorLabel(d)} (${getCreatorGroup(d)})${creatorActions}</div>
-        ${corr.fullName ? `<div><strong>Корреспондент:</strong> ${corr.fullName}</div>` : ''}
-        ${marksHtml ? `<div>${marksHtml}</div>` : ''}
-      </div>
-    </div>`;
+    const docTitle = escapeHtml(d.documentName || d.id);
+    const docUrl = escapeHtml(getCrmRecordUrl(d));
+    const operator = escapeHtml(getOperatorLabel(d));
+    const operatorGroup = escapeHtml(getOperatorGroup(d));
+    const creator = escapeHtml(getCreatorLabel(d));
+    const creatorGroup = escapeHtml(getCreatorGroup(d));
+    const operatorHtml = operator === 'Не назначен'
+      ? `<span style="color:var(--o3-red); font-weight:700;">${operator}</span>`
+      : operator;
+    const marks = getMarksArray(d).map(mark => `<span class="mark-pill">${escapeHtml(mark)}</span>`).join(' ');
+    const checkbox = alertId
+      ? `<input type="checkbox" class="doc-check-input" data-doc-check="${section}" data-alert-id="${alertId}" ${isChecked ? 'checked' : ''} aria-label="Выбрать документ ${docTitle}">`
+      : '';
+    const actions = alertId
+      ? `<button type="button" class="btn-single-assign" data-single-assign="${section}" data-alert-id="${alertId}" title="Назначить этот документ на выбранного сверху оператора" aria-label="Назначить документ ${docTitle}">${ASSIGN_ICON_SVG}</button>
+        <button type="button" class="btn-single-push" data-single-push="${section}" data-alert-id="${alertId}" title="Отправить напоминание по этому документу в Chatzone" aria-label="Уведомить о документе ${docTitle}">${BELL_ICON_SVG}</button>`
+      : '';
+    return `<tr class="doc-card ${isChecked ? 'selected-doc' : ''}" data-card-alert-id="${alertId}">
+      <td>${checkbox}</td>
+      <td><a class="deadline-detail-link" href="${docUrl}" target="_blank" title="Открыть карточку документа в СЭД">${DOC_ICON_SVG}<span>${docTitle} ↗</span></a></td>
+      <td class="deadline-detail-actions">${actions}</td>
+      <td>${escapeHtml(formatHeadingRu(d.heading))}</td>
+      <td>${escapeHtml(getLegalEntity(d))}</td>
+      <td>${escapeHtml(formatTicketStatusRu(t.status))}</td>
+      <td>${escapeHtml(formatDeadlineDateTime(d.deadline))}</td>
+      <td>${escapeHtml(formatDateTimeRu(d.createdAt))}</td>
+      <td>${escapeHtml(getDocType(d))}</td>
+      <td>${escapeHtml(getQueueName(d))}</td>
+      <td>${escapeHtml(t.id || '—')}</td>
+      <td>${escapeHtml(getOrigin(d))}</td>
+      <td>${operatorHtml} (${operatorGroup}) ${buildPersonActionButtonsHtml(getOperatorUpn(d))}</td>
+      <td>${creator} (${creatorGroup}) ${buildPersonActionButtonsHtml(getCreatorUpn(d))}</td>
+      <td>${escapeHtml(d.correspondent?.fullName || '—')}</td>
+      <td>${marks || '—'}</td>
+    </tr>`;
   }).join('');
+
+  return `<table class="deadline-details-table" aria-label="Список документов">
+    <thead><tr>
+      <th scope="col">Выбор</th><th scope="col">Документ</th><th scope="col">Действия</th>
+      <th scope="col">Направление</th><th scope="col">Юрлицо</th><th scope="col">Статус</th>
+      <th scope="col">Дедлайн</th><th scope="col">Создан</th><th scope="col">Тип документа</th>
+      <th scope="col">Очередь</th><th scope="col">Ticket ID</th><th scope="col">Происхождение</th>
+      <th scope="col">Исполнитель</th><th scope="col">Регистратор</th>
+      <th scope="col">Корреспондент</th><th scope="col">Метки</th>
+    </tr></thead>
+    <tbody>${rows || '<tr><td colspan="16">Документов не найдено.</td></tr>'}</tbody>
+  </table>`;
+}
+
+function renderDeadlineAggregate(docs, ready, message, incomplete) {
+  const table = document.getElementById('deadlineAggregateTable');
+  const thead = table.querySelector('thead');
+  const tbody = table.querySelector('tbody');
+  const status = document.getElementById('deadlineAggregateStatus');
+  const pagination = document.getElementById('deadlineAggregatePagination');
+  const reset = document.getElementById('deadlineAggregateReset');
+  const selectionLabel = document.getElementById('deadlineAggregateSelection');
+  const selection = deadlineAggregateSelection;
+
+  document.getElementById('deadlineGroupByType').setAttribute('aria-pressed', String(deadlineAggregateGrouping === 'type'));
+  document.getElementById('deadlineGroupByQueue').setAttribute('aria-pressed', String(deadlineAggregateGrouping === 'queue'));
+  reset.hidden = !selection;
+  selectionLabel.textContent = selection
+    ? selection.group + (selection.day ? ' · ' + (selection.day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(selection.day)) : '')
+    : '';
+
+  table.hidden = !ready || !docs.length;
+  pagination.hidden = true;
+  if (!ready || !docs.length) {
+    thead.innerHTML = '';
+    tbody.innerHTML = '';
+    status.textContent = message || (ready ? 'Нет документов по выбранным фильтрам.' : 'Загрузка документов…');
+    if (ready && incomplete) status.textContent += ' Доступна только часть документов.';
+    return;
+  }
+
+  status.textContent = incomplete
+    ? 'Загружена только часть документов. Сводка и список могут быть неполными.'
+    : '';
+  const groups = new Map();
+  const dates = new Set();
+  for (const doc of docs) {
+    const group = deadlineGroup(doc);
+    const day = deadlineDay(doc.deadline);
+    if (!groups.has(group)) groups.set(group, new Map());
+    const counts = groups.get(group);
+    counts.set(day, (counts.get(day) || 0) + 1);
+    dates.add(day);
+  }
+  const allDates = Array.from(dates).sort((a, b) => {
+    if (a === NO_DEADLINE) return 1;
+    if (b === NO_DEADLINE) return -1;
+    return a.localeCompare(b);
+  });
+  const pageCount = Math.ceil(allDates.length / DEADLINE_DATE_PAGE_SIZE);
+  deadlineAggregateDatePage = Math.min(deadlineAggregateDatePage, pageCount - 1);
+  const start = deadlineAggregateDatePage * DEADLINE_DATE_PAGE_SIZE;
+  const visibleDates = allDates.slice(start, start + DEADLINE_DATE_PAGE_SIZE);
+  const displayDate = day => day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(day);
+  const groupTitle = deadlineAggregateGrouping === 'type' ? 'Тип документа' : 'Подразделение';
+  thead.innerHTML = '<tr><th scope="col">' + groupTitle + '</th>' +
+    visibleDates.map(day => '<th scope="col">' + displayDate(day) + '</th>').join('') + '</tr>';
+
+  const rows = Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], 'ru'));
+  tbody.innerHTML = rows.map(([group, counts]) => {
+    const encoded = escapeHtml(encodeURIComponent(group));
+    const label = escapeHtml(group);
+    const rowSelected = Boolean(selection && selection.group === group && !selection.day);
+    const name = '<th scope="row"><button type="button" data-aggregate-kind="row" data-key="' + encoded +
+      '" aria-pressed="' + rowSelected + '">' + label + '</button></th>';
+    const cells = visibleDates.map(day => {
+      const count = counts.get(day) || 0;
+      if (!count) return '<td>0</td>';
+      const selected = Boolean(selection && selection.group === group && selection.day === day);
+      return '<td><button type="button" data-aggregate-kind="cell" data-key="' + encoded +
+        '" data-day="' + escapeHtml(day) + '" aria-pressed="' + selected + '" aria-label="' +
+        label + ', ' + displayDate(day) + ': ' + count + '">' + count + '</button></td>';
+    }).join('');
+    return '<tr>' + name + cells + '</tr>';
+  }).join('');
+
+  pagination.hidden = pageCount <= 1;
+  document.getElementById('deadlineAggregatePage').textContent =
+    'Даты ' + (start + 1) + '–' + (start + visibleDates.length) + ' из ' + allDates.length;
+  document.getElementById('deadlineAggregatePrev').disabled = deadlineAggregateDatePage === 0;
+  document.getElementById('deadlineAggregateNext').disabled = deadlineAggregateDatePage >= pageCount - 1;
 }
 
 function renderDeadlinePanel() {
@@ -1100,7 +1224,14 @@ function renderDeadlinePanel() {
   const error = dueDateError;
   const needsDate = !targetDueYMD;
   const ready = !waiting && !error && !needsDate && (overdue ? loadedOverdueYMD : loadedDueYMD) === targetDueYMD;
-  filteredDeadlineDocs = ready ? filterAlertDocsByExecutorsUI(overdue ? rawOverdueDocs : rawDatedDocs) : [];
+  const baseDocs = ready ? filterAlertDocsByExecutorsUI(overdue ? rawOverdueDocs : rawDatedDocs) : [];
+  const selection = deadlineAggregateSelection;
+  filteredDeadlineDocs = selection
+    ? baseDocs.filter(doc => deadlineGroup(doc) === selection.group &&
+        (!selection.day || deadlineDay(doc.deadline) === selection.day))
+    : baseDocs;
+  const incomplete = overdue ? loadedOverdueIncomplete : loadedDueIncomplete;
+  renderDeadlineAggregate(baseDocs, ready, needsDate ? 'Выберите дату истечения срока.' : error, incomplete);
   const scope = document.querySelector('[data-period][aria-pressed="true"]').textContent;
   document.getElementById('deadlineSummaryScope').textContent = deadlinePeriod === 'custom' && targetDueYMD ? formatYMDToRu(targetDueYMD) : scope;
   const count = document.getElementById('deadlineCount');
@@ -1110,13 +1241,56 @@ function renderDeadlinePanel() {
   if (needsDate || error) {
     list.textContent = needsDate ? 'Выберите дату истечения срока.' : error;
   } else {
-    list.innerHTML = ready ? renderDeadlineCardsList(filteredDeadlineDocs, 'Deadline') : getSkCardsMarkup();
+    list.innerHTML = ready ? renderDeadlineDetailsTable(filteredDeadlineDocs, 'Deadline') : getSkCardsMarkup();
   }
   document.getElementById('btnCsvDeadline').disabled = !filteredDeadlineDocs.length;
   updateAssignToolbarState('Deadline');
 }
 
 function bindDeadlineFilterControls() {
+  const groupingButtons = [
+    ['deadlineGroupByType', 'type'],
+    ['deadlineGroupByQueue', 'queue']
+  ];
+  for (const [id, grouping] of groupingButtons) {
+    document.getElementById(id).addEventListener('click', () => {
+      if (deadlineAggregateGrouping === grouping) return;
+      deadlineAggregateGrouping = grouping;
+      deadlineAggregateSelection = null;
+      deadlineAggregateDatePage = 0;
+      renderDeadlinePanel();
+    });
+  }
+  document.getElementById('deadlineAggregateReset').addEventListener('click', () => {
+    deadlineAggregateSelection = null;
+    renderDeadlinePanel();
+  });
+  document.getElementById('deadlineAggregateTable').addEventListener('click', event => {
+    const button = event.target.closest('button[data-aggregate-kind]');
+    if (!button) return;
+    const group = decodeURIComponent(button.getAttribute('data-key'));
+    const day = button.getAttribute('data-aggregate-kind') === 'cell' ? button.getAttribute('data-day') : null;
+    const selection = deadlineAggregateSelection;
+    deadlineAggregateSelection = selection && selection.group === group && selection.day === day ? null : { group, day };
+    renderDeadlinePanel();
+    // Rendering replaces table rows; keep keyboard focus on the activated control.
+    const buttons = document.getElementById('deadlineAggregateTable').querySelectorAll('button[data-aggregate-kind]');
+    const replacement = Array.from(buttons).find(item =>
+      item.getAttribute('data-aggregate-kind') === button.getAttribute('data-aggregate-kind') &&
+      item.getAttribute('data-key') === button.getAttribute('data-key') &&
+      item.getAttribute('data-day') === button.getAttribute('data-day')
+    );
+    if (replacement) replacement.focus();
+  });
+  document.getElementById('deadlineAggregatePrev').addEventListener('click', () => {
+    deadlineAggregateDatePage = Math.max(0, deadlineAggregateDatePage - 1);
+    renderDeadlinePanel();
+  });
+  document.getElementById('deadlineAggregateNext').addEventListener('click', () => {
+    deadlineAggregateDatePage++;
+    renderDeadlinePanel();
+  });
+  initMultiSelect('alertHeadingFilter', 'Направление', 'Все направления', () => syncExecutorSharedFilter('alertHeadingFilter', 'Heading'));
   initMultiSelect('alertDocTypeFilter', 'Тип документа', 'Все типы документов', () => syncExecutorSharedFilter('alertDocTypeFilter', 'DocType'));
   initMultiSelect('alertOriginFilter', 'Происхождение', 'Все происхождения', () => syncExecutorSharedFilter('alertOriginFilter', 'Origin'));
   initMultiSelect('alertQueueFilter', 'Очередь', 'Все очереди', () => syncExecutorSharedFilter('alertQueueFilter', 'Queue'));
@@ -1147,6 +1321,10 @@ function populateDocumentTypeOptions() {
 
 function populateDeadlineFilterOptions() {
   populateDocumentTypeOptions();
+  const headingLabels = { INCOMING: 'Входящие (INCOMING)', OUTGOING: 'Исходящие (OUTGOING)' };
+  setMultiSelectOptions('exWrapHeading', ['INCOMING', 'OUTGOING'], headingLabels);
+  setMultiSelectOptions('alertHeadingFilter', ['INCOMING', 'OUTGOING'], headingLabels);
+  syncExecutorSharedFilter('exWrapHeading', 'Heading', false);
   const docs = [
     ...STATE.executors.docs, ...rawOverdueDocs, ...rawDatedDocs,
     ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs,
@@ -1337,7 +1515,8 @@ function buildQueueMessagesList() {
       const docType = getDocType(d);
       const docUrl = getCrmRecordUrl(d);
       const docMarkdownLink = `[${docNum}](${docUrl})`;
-      const deadlineDate = formatDateOnlyRu(d.deadline);
+      const deadlineKey = deadlineDay(d.deadline);
+      const deadlineDate = deadlineKey === NO_DEADLINE ? '—' : formatYMDToRu(deadlineKey);
       const execTag = upnToTag(getOperatorUpn(d));
 
       const tagsForDoc = [execTag, extraTagsStr].filter(Boolean).join(' ');
@@ -1859,9 +2038,11 @@ chrome.runtime.onMessage.addListener((msg) => {
     activeDueRequest = '';
     dueDateError = msg.payload.error || '';
     if (deadlinePeriod === 'overdue') {
+      loadedOverdueIncomplete = !dueDateError && Boolean(msg.payload.incomplete);
       loadedOverdueYMD = dueDateError ? '' : targetDueYMD;
       rawOverdueDocs = msg.payload.dueTodayDocs || [];
     } else {
+      loadedDueIncomplete = !dueDateError && Boolean(msg.payload.incomplete);
       loadedDueYMD = dueDateError ? '' : targetDueYMD;
       rawDatedDocs = msg.payload.dueTodayDocs || [];
     }
@@ -2602,7 +2783,7 @@ function bindWidgetEvents(mode) {
   const rerender = () => renderWidgetTable(mode);
   if (mode === 'registrars') initMultiSelect('rgWrapResult', 'Результат', 'Все результаты', rerender);
   initMultiSelect(`${p}WrapEntity`, 'Юрлицо Финтеха', 'Все юрлица', rerender);
-  initMultiSelect(`${p}WrapHeading`, 'Направление', 'Все направления', rerender);
+  initMultiSelect(`${p}WrapHeading`, 'Направление', 'Все направления', mode === 'executors' ? () => syncExecutorSharedFilter(`${p}WrapHeading`, 'Heading') : rerender);
   initMultiSelect(`${p}WrapDocType`, 'Тип документа', 'Все типы документов', mode === 'executors' ? () => syncExecutorSharedFilter(`${p}WrapDocType`, 'DocType') : rerender);
   initMultiSelect(`${p}WrapGroup`, mode === 'registrars' ? 'Группа регистраторов' : 'Группа исполнителей', 'Все группы', rerender);
   initMultiSelect(`${p}WrapPerson`, mode === 'registrars' ? 'Регистратор' : 'Исполнитель', mode === 'registrars' ? 'Все регистраторы' : 'Все исполнители', rerender);
@@ -2742,6 +2923,7 @@ function bindWidgetEvents(mode) {
     if (mode === 'registrars') resetMultiSelect('rgWrapResult');
     ['Entity', 'Heading', 'DocType', 'Group', 'Person', 'Queue', 'Origin', 'Mark'].forEach(field => resetMultiSelect(`${p}Wrap${field}`));
     if (mode === 'executors') {
+      syncExecutorSharedFilter(`${p}WrapHeading`, 'Heading', false);
       syncExecutorSharedFilter(`${p}WrapDocType`, 'DocType', false);
       syncExecutorSharedFilter(`${p}WrapQueue`, 'Queue', false);
       syncExecutorSharedFilter(`${p}WrapOrigin`, 'Origin', false);
@@ -2821,7 +3003,7 @@ function downloadCsv(filename, rows) {
   a.click();
 }
 
-function exportAlertDocsCsv(docs, filename) {
+function exportAlertDocsCsv(docs, filename, incomplete = false) {
   const rows = (docs || []).map(d => {
     const t = d.ticket || {};
     const corr = d.correspondent || {};
@@ -2829,7 +3011,7 @@ function exportAlertDocsCsv(docs, filename) {
       'Номер_Документа': d.documentName || '',
       'Юрлицо_Финтеха': getLegalEntity(d),
       'Ссылка_На_Документ': getCrmRecordUrl(d),
-      'Дедлайн': formatDateTimeRu(d.deadline),
+      'Дедлайн': formatDeadlineDateTime(d.deadline),
       'Дата_Создания': formatDateTimeRu(d.createdAt),
       'Посл_Апдейт': formatDateTimeRu(d.updatedAt),
       'Статус': formatTicketStatusRu(t.status),
@@ -2843,7 +3025,8 @@ function exportAlertDocsCsv(docs, filename) {
       'Группа_Исполнителя': getOperatorGroup(d),
       'Регистратор': getCreatorLabel(d),
       'Логин_Регистратора': getCreatorUpn(d),
-      'Корреспондент': corr.fullName || ''
+      'Корреспондент': corr.fullName || '',
+      ...(incomplete ? { 'Выборка': 'Неполная' } : {})
     };
   });
   downloadCsv(filename, rows);
@@ -2851,7 +3034,8 @@ function exportAlertDocsCsv(docs, filename) {
 
 document.getElementById('btnCsvDeadline').onclick = () => {
   const scope = deadlinePeriod === 'overdue' ? 'overdue' : 'due_' + targetDueYMD;
-  exportAlertDocsCsv(filteredDeadlineDocs, `sed_${scope}_documents.csv`);
+  const incomplete = deadlinePeriod === 'overdue' ? loadedOverdueIncomplete : loadedDueIncomplete;
+  exportAlertDocsCsv(filteredDeadlineDocs, `sed_${scope}_documents.csv`, incomplete);
 };
 
 document.getElementById('btnDrCsv').onclick = () => {

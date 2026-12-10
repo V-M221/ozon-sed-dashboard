@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.19';
+const PANEL_BUILD_VERSION = '3.1.20';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -389,9 +389,11 @@ function setMultiSelectOptions(containerId, items, customLabels = {}) {
 function syncExecutorSharedFilter(sourceId, kind, rerender = true) {
   const source = multiSelectRegistry.get(sourceId);
   if (!source) return;
-  const targetIds = kind === 'Queue'
-    ? ['exWrapQueue', 'alertQueueFilter']
-    : ['exWrapOrigin', 'alertOriginFilter'];
+  const targetIds = {
+    DocType: ['exWrapDocType', 'alertDocTypeFilter'],
+    Queue: ['exWrapQueue', 'alertQueueFilter'],
+    Origin: ['exWrapOrigin', 'alertOriginFilter']
+  }[kind];
   targetIds.forEach(id => {
     if (id === sourceId) return;
     const target = multiSelectRegistry.get(id);
@@ -1115,6 +1117,7 @@ function renderDeadlinePanel() {
 }
 
 function bindDeadlineFilterControls() {
+  initMultiSelect('alertDocTypeFilter', 'Тип документа', 'Все типы документов', () => syncExecutorSharedFilter('alertDocTypeFilter', 'DocType'));
   initMultiSelect('alertOriginFilter', 'Происхождение', 'Все происхождения', () => syncExecutorSharedFilter('alertOriginFilter', 'Origin'));
   initMultiSelect('alertQueueFilter', 'Очередь', 'Все очереди', () => syncExecutorSharedFilter('alertQueueFilter', 'Queue'));
   document.querySelectorAll('[data-period]').forEach(btn => {
@@ -1128,7 +1131,22 @@ function bindDeadlineFilterControls() {
   populateDeadlineFilterOptions();
 }
 
+function populateDocumentTypeOptions() {
+  const docs = [
+    ...STATE.executors.docs, ...rawOverdueDocs, ...rawDatedDocs,
+    ...rawAssignedDocs, ...rawHoldDocs
+  ];
+  const types = new Set(docs.map(getDocType));
+  for (const id of ['exWrapDocType', 'alertDocTypeFilter']) {
+    for (const selected of getMultiSelectValues(id)) types.add(selected);
+  }
+  const options = Array.from(types).sort();
+  setMultiSelectOptions('exWrapDocType', options);
+  setMultiSelectOptions('alertDocTypeFilter', options);
+}
+
 function populateDeadlineFilterOptions() {
+  populateDocumentTypeOptions();
   const docs = [
     ...STATE.executors.docs, ...rawOverdueDocs, ...rawDatedDocs,
     ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs,
@@ -1934,7 +1952,8 @@ function populateDropdowns(mode) {
   }
   setMultiSelectOptions(`${p}WrapEntity`, Array.from(entities).sort());
   setMultiSelectOptions(`${p}WrapHeading`, ['INCOMING', 'OUTGOING'], { 'INCOMING': 'Входящие (INCOMING)', 'OUTGOING': 'Исходящие (OUTGOING)' });
-  setMultiSelectOptions(`${p}WrapDocType`, Array.from(docTypes).sort());
+  if (mode === 'executors') populateDocumentTypeOptions();
+  else setMultiSelectOptions(`${p}WrapDocType`, Array.from(docTypes).sort());
   setMultiSelectOptions(`${p}WrapGroup`, Array.from(groups).sort());
   setMultiSelectOptions(`${p}WrapPerson`, Array.from(persons).sort());
   setMultiSelectOptions(`${p}WrapQueue`, Array.from(queues).sort());
@@ -1992,6 +2011,7 @@ function renderWidgetTable(mode) {
   const p = st.prefix;
   const isExec = (mode === 'executors');
 
+  if (isExec) renderDeadlinePanel();
   if (isExec && !st.fetchedAt && (st.loading || st.requestId || st.hasLoadedOnce)) {
     if (!st.loading) {
       document.querySelector('#exTable tbody').innerHTML = '';
@@ -2003,7 +2023,6 @@ function renderWidgetTable(mode) {
     return;
   }
   if (isExec) {
-    renderDeadlinePanel();
     assignedTooltipStore.clear();
   }
 
@@ -2584,7 +2603,7 @@ function bindWidgetEvents(mode) {
   if (mode === 'registrars') initMultiSelect('rgWrapResult', 'Результат', 'Все результаты', rerender);
   initMultiSelect(`${p}WrapEntity`, 'Юрлицо Финтеха', 'Все юрлица', rerender);
   initMultiSelect(`${p}WrapHeading`, 'Направление', 'Все направления', rerender);
-  initMultiSelect(`${p}WrapDocType`, 'Тип документа', 'Все типы документов', rerender);
+  initMultiSelect(`${p}WrapDocType`, 'Тип документа', 'Все типы документов', mode === 'executors' ? () => syncExecutorSharedFilter(`${p}WrapDocType`, 'DocType') : rerender);
   initMultiSelect(`${p}WrapGroup`, mode === 'registrars' ? 'Группа регистраторов' : 'Группа исполнителей', 'Все группы', rerender);
   initMultiSelect(`${p}WrapPerson`, mode === 'registrars' ? 'Регистратор' : 'Исполнитель', mode === 'registrars' ? 'Все регистраторы' : 'Все исполнители', rerender);
   initMultiSelect(`${p}WrapQueue`, 'Очередь', 'Все очереди', mode === 'executors' ? () => syncExecutorSharedFilter(`${p}WrapQueue`, 'Queue') : rerender);
@@ -2723,6 +2742,7 @@ function bindWidgetEvents(mode) {
     if (mode === 'registrars') resetMultiSelect('rgWrapResult');
     ['Entity', 'Heading', 'DocType', 'Group', 'Person', 'Queue', 'Origin', 'Mark'].forEach(field => resetMultiSelect(`${p}Wrap${field}`));
     if (mode === 'executors') {
+      syncExecutorSharedFilter(`${p}WrapDocType`, 'DocType', false);
       syncExecutorSharedFilter(`${p}WrapQueue`, 'Queue', false);
       syncExecutorSharedFilter(`${p}WrapOrigin`, 'Origin', false);
     }

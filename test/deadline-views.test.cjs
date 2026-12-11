@@ -7,6 +7,7 @@ const source = readFileSync(join(__dirname, '..', 'sidepanel.js'), 'utf8');
 const section = source.slice(source.indexOf('// Настройки представлений живут'), source.indexOf('function renderDeadlineAggregate('));
 function context() {
   const ctx = vm.createContext({localStorage:{getItem:()=>null,setItem(){}}, console, Intl,
+    deadlineDay: x => new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Moscow'}).format(new Date(x)),
     formatDeadlineDateTime: x => x || '—', formatDateTimeRu: x => x || '—', formatHeadingRu: x => x || '—',
     getLegalEntity: d => d.documentName || '', formatTicketStatusRu:x => x || '—', getDocType:d => d.documentTypeName || 'Не указан',
     getQueueName:d => d.ticket?.queue?.name || 'Без очереди', getOperatorUpn:d => d.ticket?.operator?.upn || '', getCreatorUpn:d => d.ticket?.creator || '',
@@ -25,12 +26,31 @@ test('sort order is independent, stable, and missing dates stay last in either d
  assert.equal(vm.runInContext("deadlineSortedDocs(docs,'cards').map(d=>d.id).join(',')",c),'first,tie,older,empty');
  assert.equal(vm.runInContext("deadlineSortedDocs(docs,'table').map(d=>d.id).join(',')",c),'older,first,tie,empty');
 });
+test('deadline sort uses Moscow calendar days and stable IDs, not hidden times',()=>{
+ const c=context();c.docs=[
+  {id:'z',deadline:'2026-12-10T21:00:00Z'},
+  {id:'a',deadline:'2026-12-11T19:00:00Z'},
+  {id:'p',deadline:'2026-12-10T20:59:00Z'},
+  {id:'bad',deadline:'invalid'}
+ ];
+ assert.equal(vm.runInContext("deadlineSortedDocs(docs,'table').map(d=>d.id).join(',')",c),'p,a,z,bad');
+ vm.runInContext("deadlineViewSettings.table.direction='desc'",c);
+ assert.equal(vm.runInContext("deadlineSortedDocs(docs,'table').map(d=>d.id).join(',')",c),'a,z,p,bad');
+});
 test('invalid ticket numbers sort after valid numbers in both directions',()=>{
  const c=context(); c.docs=[{id:'one',ticket:{id:100}},{id:'two',ticket:{id:'abc'}},{id:'three',ticket:{id:2}}];
  vm.runInContext("deadlineViewSettings.table.sort='ticket'",c);
  assert.equal(vm.runInContext("deadlineSortedDocs(docs,'table').map(d=>d.id).join(',')",c),'three,one,two');
  vm.runInContext("deadlineViewSettings.table.direction='desc'",c);
  assert.equal(vm.runInContext("deadlineSortedDocs(docs,'table').map(d=>d.id).join(',')",c),'one,three,two');
+});
+test('deadline table exposes four sorting buttons and announces the active direction',()=>{
+ const c=context();c.docs=[{id:'one',ticket:{id:5}}];
+ vm.runInContext("deadlineViewSettings.table.sort='origin'; deadlineViewSettings.table.direction='desc'",c);
+ const html=vm.runInContext("renderDeadlineDetailsTable(docs,'Deadline')",c);
+ for(const field of ['deadline','type','queue','origin']) assert.match(html,new RegExp(`data-deadline-sort="${field}"`));
+ assert.match(html,/<th[^>]*deadline-column-origin[^>]*aria-sort="descending"/);
+ assert.equal((html.match(/aria-sort=/g)||[]).length,1);
 });
 test('group identity uses source origin and source upn, independent of display names',()=>{
  const c=context();c.docs=[

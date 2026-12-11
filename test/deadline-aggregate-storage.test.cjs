@@ -22,13 +22,19 @@ function shared() {
  const a=makeWindow(storage), b=makeWindow(storage);
  return {a,b,storage,send(target,key='deadlineAggregateGroupingV1'){target.events.storage({key})}};
 }
+function setQueue(win) {
+ const config=win.element('deadlineAggregateConfig'); config.open=true; config.fire('toggle');
+ const list=win.element('deadlineAggregateLevels');
+ for(const key of ['type','queue','origin']) { const remove={dataset:{aggregateRemove:key}}; list.fire('click',{target:{closest(sel){return sel==='[data-aggregate-remove]'?remove:null}}}); }
+ const add=win.element('deadlineAggregateAdd'); add.value='queue'; add.fire('change'); win.element('deadlineAggregateApply').fire('click');
+}
 const state = win => vm.runInContext('({first:deadlineAggregateGrouping,second:deadlineAggregateSecondGrouping,selection:deadlineAggregateSelection,page:deadlineAggregateDatePage,collapsed:deadlineAggregateCollapsed.size})',win.context);
 test('external grouping updates clear an active slice and prevent a stale draft from overwriting changes',()=>{
  const {a,b,send}=shared();
  a.element('deadlineAggregateConfig').open=true; a.element('deadlineAggregateConfig').fire('toggle');
  a.element('deadlineAggregateAdd').value='queue'; a.element('deadlineAggregateAdd').fire('change');
  vm.runInContext("deadlineAggregateSelection={path:[],day:'2026-12-01'}; deadlineAggregateDatePage=2; deadlineAggregateCollapsed.add('old')",a.context);
- b.element('deadlineGroupByQueue').fire('click'); send(a);
+ setQueue(b); send(a);
  assert.equal(state(a).first,'queue'); assert.equal(state(a).selection,null); assert.equal(state(a).page,0); assert.equal(state(a).collapsed,0);
  assert.equal(a.element('deadlineAggregateApply').disabled,true); assert.equal(a.element('deadlineAggregateConflict').hidden,false);
  a.element('deadlineAggregateApply').fire('click'); assert.equal(state(a).first,'queue');
@@ -39,7 +45,7 @@ test('external grouping updates clear an active slice and prevent a stale draft 
 test('apply checks storage even before its storage event arrives and clear restores defaults',()=>{
  const {a,b,storage,send}=shared();
  a.element('deadlineAggregateConfig').open=true; a.element('deadlineAggregateConfig').fire('toggle');
- b.element('deadlineGroupByQueue').fire('click');
+ setQueue(b);
  a.element('deadlineAggregateApply').fire('click');
  assert.equal(state(a).first,'queue'); assert.equal(a.element('deadlineAggregateApply').disabled,true);
  storage.removeItem(); send(a,null); send(b,null);
@@ -73,7 +79,7 @@ test('focus remains in aggregate settings when three levels disable adding more'
  const move={dataset:{aggregateMove:'queue',direction:'-1'}};
  a.element('deadlineAggregateLevels').fire('click',{target:{closest(sel){return sel==='[data-aggregate-move]'?move:null}}});
  assert.equal(a.getFocus(),'deadlineAggregateApply');
- b.element('deadlineGroupByQueue').fire('click');send(a);
+ setQueue(b);send(a);
  storage.setItem('deadlineAggregateGroupingV1',JSON.stringify({first:'origin',second:'queue',third:'type'}));send(a);
  a.element('deadlineAggregateLevels').fire('click',{target:{closest(sel){return sel==='[data-aggregate-move]'?move:null}}});
  assert.equal(a.getFocus(),'deadlineAggregateClose');

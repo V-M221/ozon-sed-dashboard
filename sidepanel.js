@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.24';
+const PANEL_BUILD_VERSION = '3.1.25';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -82,7 +82,9 @@ const PUSH_MODAL_STATE = {
   queuesList: [], // [{ queueKey, queueName, docs }]
   extraOperatorsByQueue: new Map(), // queueKey -> Map(upn -> { id, fullName, upn, tag })
   debounceTimers: new Map(),
-  isSending: false
+  isSending: false,
+  step: 1,
+  returnFocus: null
 };
 
 const OPERATOR_STATUS_MAP = {
@@ -177,12 +179,22 @@ function initCustomDimensions() {
   const savedColW = localStorage.getItem('o3_sed_first_col_w');
   if (savedColW) document.documentElement.style.setProperty('--first-col-width', `${savedColW}px`);
 
-  const savedTblH = localStorage.getItem('o3_sed_table_h');
-  if (savedTblH) document.documentElement.style.setProperty('--table-height', `${savedTblH}px`);
+  const savedTblH = localStorage.getItem('o3_sed_table_h_manual_v2');
+  if (savedTblH && Number.isFinite(Number(savedTblH)) && Number(savedTblH) >= 200) {
+    document.documentElement.style.setProperty('--table-height', `${savedTblH}px`);
+    document.documentElement.classList.add('manual-table-height');
+  }
 
   const savedDrwW = localStorage.getItem('o3_sed_drawer_w');
   if (savedDrwW) document.documentElement.style.setProperty('--drawer-width', `${savedDrwW}px`);
 }
+
+document.addEventListener('dblclick', (e) => {
+  if (!e.target.closest('.table-height-resizer')) return;
+  document.documentElement.style.removeProperty('--table-height');
+  document.documentElement.classList.remove('manual-table-height');
+  localStorage.removeItem('o3_sed_table_h_manual_v2');
+});
 
 document.addEventListener('mousedown', (e) => {
   const colHandle = e.target.closest('.col-resizer');
@@ -221,7 +233,8 @@ document.addEventListener('mousedown', (e) => {
     function onMoveTbl(ev) {
       const newH = Math.max(200, Math.min(window.innerHeight - 100, Math.round(startHeight + (ev.clientY - startY))));
       document.documentElement.style.setProperty('--table-height', `${newH}px`);
-      localStorage.setItem('o3_sed_table_h', String(newH));
+      document.documentElement.classList.add('manual-table-height');
+      localStorage.setItem('o3_sed_table_h_manual_v2', String(newH));
     }
     function onUpTbl() {
       tblHandle.classList.remove('resizing');
@@ -353,11 +366,11 @@ function initMultiSelect(containerId, labelText, placeholderText, onChange) {
 
   el.innerHTML = `
     <button type="button" class="o3-filter-trigger" aria-expanded="false" aria-controls="${containerId}Options" aria-label="${labelText}: ${placeholderText}">
-      <span class="o3-field-value">${placeholderText}</span>
+      <span class="o3-filter-copy"><span class="o3-field-label">${escapeHtml(labelText)}</span><span class="o3-field-value">${escapeHtml(placeholderText)}</span></span>
       <span class="o3-field-arrow" aria-hidden="true"></span>
     </button>
     <div class="o3-dropdown" id="${containerId}Options">
-      <div class="o3-dd-search-wrap"><input type="text" class="o3-dd-search" placeholder="Поиск..."></div>
+      <div class="o3-dd-search-wrap"><input type="text" class="o3-dd-search" aria-label="Поиск по списку" placeholder="Поиск..."></div>
       <div class="o3-dd-list"></div>
     </div>
   `;
@@ -373,6 +386,7 @@ function initMultiSelect(containerId, labelText, placeholderText, onChange) {
     if (!wasOpen) {
       el.classList.add('open');
       trigger.setAttribute('aria-expanded', 'true');
+      positionMultiSelectDropdown(el, dropdown);
       if (searchInput) {
         searchInput.value = '';
         renderMultiSelectOptions(state, '');
@@ -400,12 +414,38 @@ function initMultiSelect(containerId, labelText, placeholderText, onChange) {
     updateMultiSelectHeader(state);
     renderMultiSelectOptions(state, searchInput ? searchInput.value : '');
     if (state.onChange) state.onChange();
+    const selectedItem = Array.from(dropdown.querySelectorAll('.o3-dd-item')).find(option => option.getAttribute('data-val') === val);
+    if (selectedItem) selectedItem.focus();
   });
 
   if (searchInput) {
     searchInput.addEventListener('input', (e) => renderMultiSelectOptions(state, e.target.value));
   }
 }
+
+function positionMultiSelectDropdown(el, dropdown) {
+  dropdown.style.left = '0px';
+  dropdown.style.top = '';
+  dropdown.style.bottom = '';
+  if (!dropdown.getBoundingClientRect || !el.getBoundingClientRect) return;
+  const rect = dropdown.getBoundingClientRect();
+  const fieldRect = el.getBoundingClientRect();
+  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+  const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+  const shift = Math.max(12 - rect.left, Math.min(0, viewportWidth - 12 - rect.right));
+  dropdown.style.left = `${shift}px`;
+  if (rect.bottom > viewportHeight - 12 && fieldRect.top > viewportHeight - fieldRect.bottom) {
+    dropdown.style.top = 'auto';
+    dropdown.style.bottom = 'calc(100% + 4px)';
+  }
+}
+
+window.addEventListener('resize', () => {
+  document.querySelectorAll('.o3-field.open').forEach(el => {
+    const dropdown = el.querySelector('.o3-dropdown');
+    if (dropdown) positionMultiSelectDropdown(el, dropdown);
+  });
+});
 
 function setMultiSelectOptions(containerId, items, customLabels = {}) {
   const state = multiSelectRegistry.get(containerId);
@@ -474,6 +514,7 @@ function renderMultiSelectOptions(state, searchQuery) {
       <span class="o3-dd-check">${CHECK_SVG}</span>
     </button>`;
   }).join('');
+  if (q && filtered.length === 0) html += '<div class="o3-dd-empty" role="status">Ничего не найдено</div>';
   listEl.innerHTML = html;
 }
 
@@ -497,6 +538,8 @@ function closeAllMultiSelects() {
   });
 }
 
+function stateLoadingLabel(label) { return label + ': загрузка'; }
+
 function setFiltersSkeleton(prefix, show) {
   const fields = ['Entity', 'Heading', 'DocType', 'Group', 'Person', 'Queue', 'Origin', 'Mark'];
   if (prefix === 'rg') fields.push('Result');
@@ -514,9 +557,12 @@ function setFiltersSkeleton(prefix, show) {
       el.classList.remove('open');
       trigger.setAttribute('aria-expanded', 'false');
       el.classList.add('loading-sk');
-      valEl.innerHTML = `<span class="sk-filter-val"></span>`;
+      trigger.setAttribute('aria-busy', 'true');
+      trigger.setAttribute('aria-label', stateLoadingLabel(st.labelText));
+      valEl.textContent = 'Загрузка…';
     } else {
       el.classList.remove('loading-sk');
+      trigger.removeAttribute('aria-busy');
       updateMultiSelectHeader(st);
     }
   });
@@ -1251,7 +1297,8 @@ function deadlineDefaultSettings() {
 function normalizeDeadlineSettings(input) {
   const result = deadlineDefaultSettings();
   if (!input || typeof input !== 'object') return result;
-  result.view = input.view === 'cards' ? 'cards' : 'table';
+  // The deadline list is always a table, including for previously saved card preferences.
+  result.view = 'table';
   for (const view of ['table', 'cards']) {
     const source = input[view];
     if (!source || typeof source !== 'object') continue;
@@ -1373,7 +1420,7 @@ function deadlineGroupRows(docs, keys, row, depth = 0, path = []) {
     const nextPath = [...path, [key, id]];
     const token = encodeURIComponent(JSON.stringify(nextPath));
     const collapsed = deadlineCollapsedGroups.has(token);
-    const header = `<tr class="deadline-detail-group"><td colspan="${1 + deadlineViewSettings.table.fields.length}"><button type="button" data-deadline-collapse="${token}" aria-expanded="${!collapsed}" style="padding-left:${depth * 16}px">${collapsed ? '▸' : '▾'} ${escapeHtml(DEADLINE_FIELDS[key].label)}: ${escapeHtml(label)} <span>(${group.docs.length})</span></button></td></tr>`;
+    const header = `<tr class="deadline-detail-group"><td colspan="${1 + deadlineViewSettings.table.fields.length}"><button type="button" data-deadline-collapse="${token}" aria-expanded="${!collapsed}" style="padding-left:${depth * 16}px"><span class="obi-disclosure" data-expanded="${!collapsed}" aria-hidden="true"></span>${escapeHtml(DEADLINE_FIELDS[key].label)}: ${escapeHtml(label)} <span>(${group.docs.length})</span></button></td></tr>`;
     return header + (collapsed ? '' : deadlineGroupRows(group.docs, keys, row, depth + 1, nextPath));
   }).join('');
 }
@@ -1432,7 +1479,7 @@ function renderDeadlineSettings() {
 function initDeadlineViewControls() {
   const widget = document.getElementById('widgetDeadlines');
   const toolbar = widget.querySelector('.assign-toolbar');
-  toolbar.insertAdjacentHTML('beforebegin', `<div class="deadline-view-toolbar"><strong>Документы</strong><span class="deadline-view-actions"><button type="button" class="btn btn-ghost" data-deadline-view="cards">Карточки</button><button type="button" class="btn btn-ghost" data-deadline-view="table">Таблица</button><button type="button" class="btn btn-ghost" id="deadlineSettingsOpen">Настроить вид</button><span id="deadlineSortLabel"></span></span></div>`);
+  toolbar.insertAdjacentHTML('beforebegin', `<div class="deadline-view-toolbar"><span class="deadline-view-title"><strong>Документы</strong><button type="button" class="deadline-small-config" id="deadlineSettingsOpen" title="Поля, группировка и сортировка документов">Настройки</button></span></div>`);
   toolbar.insertAdjacentHTML('beforeend', '<div id="deadlineSelectExplanation" class="deadline-select-explanation" role="status"></div>');
   widget.insertAdjacentHTML('beforeend', '<div id="deadlineSettingsHost"></div>');
   const host = document.getElementById('deadlineSettingsHost');
@@ -1449,8 +1496,6 @@ function initDeadlineViewControls() {
       widget.querySelector(`[data-deadline-sort="${key}"]`)?.focus();
       return;
     }
-    const view = event.target.closest('[data-deadline-view]');
-    if (view) { deadlineViewSettings = readDeadlineSettings(); deadlineViewSettings.view = view.dataset.deadlineView; saveDeadlineSettings(); renderDeadlinePanel(); }
     if (event.target.closest('#deadlineSettingsOpen')) {
       document.querySelectorAll('#listDeadline .deadline-detail-value[open]').forEach(details => { details.open = false; });
       deadlineViewSettings = readDeadlineSettings();
@@ -1520,14 +1565,50 @@ function initDeadlineViewControls() {
     if (open) { open.open = false; open.querySelector('summary')?.focus(); event.stopPropagation(); }
   });
 }
-function syncDeadlineViewControls() {
-  const widget = document.getElementById('widgetDeadlines');
-  widget.querySelectorAll('[data-deadline-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.deadlineView === deadlineViewSettings.view)));
-  const cfg = deadlineViewSettings[deadlineViewSettings.view];
-  const sort = document.getElementById('deadlineSortLabel');
-  if (sort) sort.textContent = `Сортировка: ${DEADLINE_FIELDS[cfg.sort].label} ${cfg.direction === 'asc' ? '↑' : '↓'}`;
+// Animate only explicit hierarchy changes; data refreshes remain immediate.
+function animateTreeChange(table, update) {
+  const body = table?.querySelector('tbody');
+  if (!body || !Element.prototype.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches || body.rows.length > 600) {
+    update();
+    return;
+  }
+  function rowsByKey() {
+    const result = new Map(), occurrences = new Map();
+    let group = '', person = '';
+    for (const row of body.rows) {
+      const groupCell = row.querySelector('[data-grp]'), personCell = row.querySelector('[data-usr]');
+      if (groupCell) { group = groupCell.getAttribute('data-grp'); person = ''; }
+      if (personCell) person = personCell.getAttribute('data-usr');
+      if (row.classList.contains('total-row')) { group = '__total__'; person = ''; }
+      const aggregate = row.querySelector('button[data-aggregate-kind="row"]');
+      const base = aggregate ? 'aggregate:' + aggregate.getAttribute('data-path')
+        : groupCell ? 'group:' + group : personCell ? 'person:' + person
+        : [group, person, row.className, row.cells[0]?.textContent.trim()].join('\u0000');
+      const index = occurrences.get(base) || 0;
+      occurrences.set(base, index + 1);
+      result.set(base + '\u0000' + index, row);
+    }
+    return result;
+  }
+  const before = new Map();
+  rowsByKey().forEach((row, key) => before.set(key, row.getBoundingClientRect()));
+  update();
+  if (body.rows.length > 600) return;
+  const duration = 180, easing = 'cubic-bezier(.2, 0, 0, 1)';
+  rowsByKey().forEach((row, key) => {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight || !rect.height) return;
+    const previous = before.get(key);
+    if (!previous) {
+      row.animate([{ opacity: 0, clipPath: 'inset(0 0 75% 0)' }, { opacity: 1, clipPath: 'inset(0 0 0 0)' }], { duration, easing });
+    } else {
+      const offset = previous.top - rect.top;
+      if (Math.abs(offset) > 0.5 && Math.abs(offset) < window.innerHeight * 2) {
+        row.animate([{ transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' }], { duration, easing });
+      }
+    }
+  });
 }
-
 function renderDeadlineAggregate(docs, ready, message, incomplete) {
   const table = document.getElementById('deadlineAggregateTable');
   const thead = table.querySelector('thead');
@@ -1539,9 +1620,9 @@ function renderDeadlineAggregate(docs, ready, message, incomplete) {
   const selection = deadlineAggregateSelection;
   const title = kind => ({ type: 'Тип документа', queue: 'Подразделение', origin: 'Происхождение' })[kind] || '';
   const levels = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping, deadlineAggregateThirdGrouping].filter(Boolean);
-  document.getElementById('deadlineGroupByType').setAttribute('aria-pressed', String(levels.length === 1 && levels[0] === 'type'));
-  document.getElementById('deadlineGroupByQueue').setAttribute('aria-pressed', String(levels.length === 1 && levels[0] === 'queue'));
-  document.getElementById('deadlineAggregateGroupingLabel').textContent = levels.map(title).join(' → ');
+  document.getElementById('deadlineAggregateGroupingLabel').innerHTML = levels.length > 1
+    ? levels.map((level, index) => `<button type="button" class="deadline-level-link" data-expand-depth="${index + 1}" aria-label="Раскрыть сводку до уровня: ${escapeHtml(title(level))}" title="Раскрыть до этого уровня" ${!ready || !docs.length ? 'disabled' : ''}>${escapeHtml(title(level))}</button>`).join('<span aria-hidden="true"> → </span>')
+    : (levels.map(level => escapeHtml(title(level))).join('') || 'Без группировки');
   reset.hidden = !selection;
   const selectionPathLabel = (item, index, path) => {
     const label = deadlineAggregateGroupLabel(item.kind, item.value);
@@ -1641,8 +1722,7 @@ function renderDeadlinePanel() {
   if (needsDate || error) {
     list.textContent = needsDate ? 'Выберите дату истечения срока.' : error;
   } else {
-    list.innerHTML = ready ? (deadlineViewSettings.view === 'cards' ? renderDeadlineCardsList(filteredDeadlineDocs, 'Deadline') : renderDeadlineDetailsTable(filteredDeadlineDocs, 'Deadline')) : getSkCardsMarkup();
-    syncDeadlineViewControls();
+    list.innerHTML = ready ? renderDeadlineDetailsTable(filteredDeadlineDocs, 'Deadline') : getSkCardsMarkup();
   }
   document.getElementById('btnCsvDeadline').disabled = !filteredDeadlineDocs.length;
   updateAssignToolbarState('Deadline');
@@ -1679,13 +1759,6 @@ function bindDeadlineFilterControls() {
     draftBase = currentGrouping(); draftLevels = [draftBase.first, draftBase.second, draftBase.third].filter(Boolean);
     draftConflict = false; conflictMessage.hidden = true; conflictReload.hidden = true; applyButton.disabled = false;
     renderDraft();
-  }
-  for (const [id, grouping] of [['deadlineGroupByType', 'type'], ['deadlineGroupByQueue', 'queue']]) {
-    document.getElementById(id).addEventListener('click', () => {
-      groupingConfig.open = false;
-      if (!setAppliedGrouping({ first: grouping, second: '', third: '' })) return;
-      saveDeadlineAggregateGrouping(); renderDeadlinePanel();
-    });
   }
   groupingConfig.addEventListener('toggle', () => {
     if (groupingConfig.open) { const stored = readDeadlineAggregateGrouping(); if (stored && setAppliedGrouping(stored)) renderDeadlinePanel(); loadDraft(); applyButton.focus(); }
@@ -1733,12 +1806,51 @@ function bindDeadlineFilterControls() {
     deadlineAggregateSelection = null;
     renderDeadlinePanel();
   });
-  document.getElementById('deadlineAggregateTable').addEventListener('click', event => {
+  document.getElementById('deadlineAggregateGroupingLabel').addEventListener('click', event => {
+    const button = event.target.closest('button[data-expand-depth]');
+    if (!button) return;
+    const levels = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping, deadlineAggregateThirdGrouping].filter(Boolean);
+    const targetDepth = Number(button.dataset.expandDepth);
+    if (!Number.isInteger(targetDepth) || targetDepth < 1 || targetDepth > levels.length) return;
+    const docs = filterAlertDocsByExecutorsUI(deadlinePeriod === 'overdue' ? rawOverdueDocs : rawDatedDocs);
+    const aggregate = buildDeadlineAggregate(docs, ...levels);
+    deadlineAggregateCollapsed.clear();
+    function applyDepth(items, depth, parentPath) {
+      for (const item of items) {
+        const path = parentPath.concat([{ kind: levels[depth], value: item.value }]);
+        if (item.children.length && path.length >= targetDepth) deadlineAggregateCollapsed.add(deadlinePathKey(path));
+        if (item.children.length) applyDepth(item.children, depth + 1, path);
+      }
+    }
+    applyDepth(aggregate.rows, 0, []);
+    animateTreeChange(document.getElementById('deadlineAggregateTable'), renderDeadlinePanel);
+    document.querySelector(`#deadlineAggregateGroupingLabel button[data-expand-depth="${targetDepth}"]`)?.focus();
+  });
+  const aggregateTable = document.getElementById('deadlineAggregateTable');
+  const clearAncestorHighlight = () => aggregateTable.querySelectorAll('.deadline-aggregate-ancestor').forEach(row => row.classList.remove('deadline-aggregate-ancestor'));
+  aggregateTable.addEventListener('pointerover', event => {
+    const row = event.target.closest('tbody tr');
+    if (!row || !aggregateTable.contains(row)) { clearAncestorHighlight(); return; }
+    if (row.contains(event.relatedTarget)) return;
+    clearAncestorHighlight();
+    const depthMatch = row.className.match(/(?:^|\s)deadline-aggregate-depth-(\d+)(?:\s|$)/);
+    if (!depthMatch) return;
+    let depth = Number(depthMatch[1]);
+    for (let previous = row.previousElementSibling; previous && depth > 0; previous = previous.previousElementSibling) {
+      const match = previous.className.match(/(?:^|\s)deadline-aggregate-depth-(\d+)(?:\s|$)/);
+      if (match && Number(match[1]) < depth) {
+        previous.classList.add('deadline-aggregate-ancestor');
+        depth = Number(match[1]);
+      }
+    }
+  });
+  aggregateTable.addEventListener('pointerleave', clearAncestorHighlight);
+  aggregateTable.addEventListener('click', event => {
     const toggle = event.target.closest('button[data-aggregate-toggle]');
     if (toggle && toggle.getAttribute('data-aggregate-toggle') != null) {
       const key = decodeURIComponent(toggle.getAttribute('data-aggregate-toggle'));
       if (deadlineAggregateCollapsed.has(key)) deadlineAggregateCollapsed.delete(key); else deadlineAggregateCollapsed.add(key);
-      renderDeadlinePanel();
+      animateTreeChange(aggregateTable, renderDeadlinePanel);
       const replacement = Array.from(document.querySelectorAll('button[data-aggregate-toggle]')).find(item => item.getAttribute('data-aggregate-toggle') === toggle.getAttribute('data-aggregate-toggle'));
       if (replacement) replacement.focus();
       return;
@@ -1824,7 +1936,7 @@ async function requestOperatorsSearch(section, queryText) {
   if (panelAccess !== 'ready') return;
   const ddEl = document.getElementById(`opDd${section}`);
   if (ddEl) {
-    ddEl.innerHTML = `<div class="op-dd-empty">Поиск операторов в СЭД...</div>`;
+    ddEl.innerHTML = `<div class="op-dd-empty op-dd-loading" role="status">Поиск операторов в СЭД…</div>`;
     ddEl.classList.add('open');
   }
   const tab = await findSedTab();
@@ -1840,6 +1952,58 @@ async function requestOperatorsSearch(section, queryText) {
   }
 }
 
+// Native option buttons remain usable with Tab/Enter; arrows provide faster navigation.
+const pendingOperatorNavigation = new WeakMap();
+function restoreOperatorInputFocus(input) {
+  if (!input) return;
+  input.__skipOperatorFocusSearch = true;
+  input.focus();
+  input.__skipOperatorFocusSearch = false;
+}
+function focusPendingOperatorOption(section) {
+  const input = document.getElementById(`opInput${section}`);
+  const dropdown = document.getElementById(`opDd${section}`);
+  if (!input || !dropdown) return;
+  const direction = pendingOperatorNavigation.get(input);
+  if (!direction) return;
+  pendingOperatorNavigation.delete(input);
+  if (document.activeElement !== input) return;
+  const options = dropdown.querySelectorAll('button.op-dd-option');
+  (direction > 0 ? options[0] : options[options.length - 1])?.focus();
+}
+function handleOperatorPickerKeys(event) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'].includes(event.key)) return;
+  const wrap = event.target.closest('.op-picker-wrap');
+  if (!wrap) return;
+  const input = wrap.querySelector('.op-picker-input');
+  const dropdown = wrap.querySelector('.op-picker-dd');
+  if (!input || !dropdown) return;
+  if (event.key === 'Escape') {
+    if (!dropdown.classList.contains('open')) return;
+    event.preventDefault(); event.stopPropagation();
+    pendingOperatorNavigation.delete(input);
+    dropdown.classList.remove('open');
+    if (document.activeElement !== input) restoreOperatorInputFocus(input);
+    return;
+  }
+  const options = Array.from(dropdown.querySelectorAll('button.op-dd-option'));
+  if (!options.length) {
+    if (dropdown.querySelector('.op-dd-empty:not(.op-dd-loading)')) return;
+    if (event.target === input && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault(); event.stopPropagation();
+      pendingOperatorNavigation.set(input, event.key === 'ArrowDown' ? 1 : -1);
+      if (!dropdown.classList.contains('open')) requestOperatorsSearch(input.dataset.pushQkey || input.id.replace(/^opInput/, ''), input.value.trim());
+    }
+    return;
+  }
+  if (!dropdown.classList.contains('open')) return;
+  event.preventDefault(); event.stopPropagation();
+  const current = options.indexOf(document.activeElement);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+    : event.key === 'ArrowDown' ? Math.min(options.length - 1, current + 1)
+    : Math.max(0, current < 0 ? options.length - 1 : current - 1);
+  options[next].focus();
+}
 function renderOperatorDropdownItems(section, items) {
   if (section && section.startsWith('PushQ_')) {
     renderPushModalOperatorDropdown(section, items);
@@ -1855,18 +2019,20 @@ function renderOperatorDropdownItems(section, items) {
   if (!items || items.length === 0) {
     ddEl.innerHTML = `<div class="op-dd-empty">Операторы не найдены</div>`;
     ddEl.classList.add('open');
+    pendingOperatorNavigation.delete(document.getElementById(`opInput${section}`));
     return;
   }
   ddEl.innerHTML = items.map(op => {
     const isSel = st.selectedOperator && Number(st.selectedOperator.id) === Number(op.id);
     const safeName = escapeHtml(op.fullName || '');
     const safeUpn = escapeHtml(op.upn || '');
-    return `<div class="op-dd-option ${isSel ? 'active' : ''}" data-op-id="${escapeHtml(op.id == null ? '' : op.id)}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
+    return `<button type="button" class="op-dd-option ${isSel ? 'active' : ''}" data-op-id="${escapeHtml(op.id == null ? '' : op.id)}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
       <span class="op-dd-name">${escapeHtml(op.fullName || op.upn || '')}</span>
       <span class="op-dd-upn">${escapeHtml(op.upn || '')} · ID: ${escapeHtml(op.id == null ? '' : op.id)}</span>
-    </div>`;
+    </button>`;
   }).join('');
   ddEl.classList.add('open');
+  focusPendingOperatorOption(section);
 }
 
 // =========================================================================
@@ -1881,6 +2047,7 @@ function openPushModalForAlertIds(alertIds, oneDocument = null) {
     return;
   }
 
+  PUSH_MODAL_STATE.returnFocus = document.activeElement;
   PUSH_MODAL_STATE.docs = selectedDocs;
   PUSH_MODAL_STATE.queuesList = [];
   PUSH_MODAL_STATE.extraOperatorsByQueue.clear();
@@ -1911,7 +2078,32 @@ function openPushModalForAlertIds(alertIds, oneDocument = null) {
     btnSend.innerText = `Отправить в Chatzone (${PUSH_MODAL_STATE.queuesList.length} сообщ.)`;
   }
 
+  setPushStep(1, false);
   document.getElementById('pushModal').classList.add('open');
+  document.getElementById('pushOperatorsHeading').focus();
+}
+
+function closePushModal() {
+  if (PUSH_MODAL_STATE.isSending) return;
+  document.getElementById('pushModal').classList.remove('open');
+  if (PUSH_MODAL_STATE.returnFocus?.isConnected) PUSH_MODAL_STATE.returnFocus.focus();
+  PUSH_MODAL_STATE.returnFocus = null;
+}
+
+function setPushStep(step, moveFocus = true) {
+  if (PUSH_MODAL_STATE.isSending || ![1, 2].includes(step)) return;
+  PUSH_MODAL_STATE.step = step;
+  document.getElementById('pushStepOperators').hidden = step !== 1;
+  document.getElementById('pushStepReview').hidden = step !== 2;
+  document.getElementById('btnBackPushStep').hidden = step !== 2;
+  document.getElementById('btnNextPushStep').hidden = step !== 1;
+  document.getElementById('btnConfirmPushSend').hidden = step !== 2;
+  document.querySelectorAll('#pushModal [data-push-step]').forEach(button => {
+    if (Number(button.dataset.pushStep) === step) button.setAttribute('aria-current', 'step');
+    else button.removeAttribute('aria-current');
+  });
+  if (step === 2) updatePushModalPreview();
+  if (moveFocus) document.getElementById(step === 1 ? 'pushOperatorsHeading' : 'pushReviewHeading').focus();
 }
 
 function renderPushModalTable() {
@@ -1928,20 +2120,16 @@ function renderPushModalTable() {
       .map(([tName, cnt]) => cnt > 1 ? `${tName} (${cnt})` : tName)
       .join(', ');
 
-    return `<tr data-push-queue-row="${q.queueKey}">
-      <td>
-        <div style="font-weight:700; color:var(--o3-text);">${escapeHtml(q.queueName)}</div>
-        <div style="font-size:11px; color:var(--o3-text-sec); margin-top:2px;">Документов: <strong>${q.docs.length} шт.</strong></div>
-        <div style="font-size:11px; color:var(--o3-text-sec); margin-top:2px;">Типы: ${escapeHtml(typesSummary)}</div>
-      </td>
-      <td>
-        <div id="chips_${q.queueKey}" class="tag-chips-wrap"></div>
-        <div class="op-picker-wrap">
-          <input type="text" id="opInput${q.queueKey}" class="op-picker-input" data-push-qkey="${q.queueKey}" placeholder="Найти и добавить операторов по ФИО или email..." autocomplete="off">
-          <div id="opDd${q.queueKey}" class="op-picker-dd" data-push-dd="${q.queueKey}"></div>
-        </div>
-      </td>
-    </tr>`;
+    return `<article class="push-queue" data-push-queue-row="${q.queueKey}">
+      <div class="push-queue-name">${escapeHtml(q.queueName)}</div>
+      <div class="push-queue-meta">Документов: ${q.docs.length} · Типы: ${escapeHtml(typesSummary)}</div>
+      <label class="push-queue-label" for="opInput${q.queueKey}">Дополнительные операторы</label>
+      <div id="chips_${q.queueKey}" class="tag-chips-wrap"></div>
+      <div class="op-picker-wrap">
+        <input type="text" id="opInput${q.queueKey}" class="op-picker-input" data-push-qkey="${q.queueKey}" placeholder="Поиск по ФИО или email" autocomplete="off">
+        <div id="opDd${q.queueKey}" class="op-picker-dd" data-push-dd="${q.queueKey}"></div>
+      </div>
+    </article>`;
   }).join('');
 }
 
@@ -1966,6 +2154,7 @@ function renderPushModalOperatorDropdown(queueKey, items) {
   if (!items || items.length === 0) {
     ddEl.innerHTML = `<div class="op-dd-empty">Операторы не найдены</div>`;
     ddEl.classList.add('open');
+    pendingOperatorNavigation.delete(document.getElementById(`opInput${queueKey}`));
     return;
   }
 
@@ -1976,12 +2165,13 @@ function renderPushModalOperatorDropdown(queueKey, items) {
     const safeName = escapeHtml(op.fullName || '');
     const safeUpn = escapeHtml(op.upn || '');
     const tag = upnToTag(op.upn);
-    return `<div class="op-dd-option ${isSel ? 'active' : ''}" data-push-opt-q="${queueKey}" data-op-id="${escapeHtml(op.id == null ? '' : op.id)}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
+    return `<button type="button" class="op-dd-option ${isSel ? 'active' : ''}" data-push-opt-q="${queueKey}" data-op-id="${escapeHtml(op.id == null ? '' : op.id)}" data-op-name="${safeName}" data-op-upn="${safeUpn}">
       <span class="op-dd-name">${escapeHtml(op.fullName || op.upn || '')} ${isSel ? '✓' : ''}</span>
       <span class="op-dd-upn">${escapeHtml(tag)} (${safeUpn})</span>
-    </div>`;
+    </button>`;
   }).join('');
   ddEl.classList.add('open');
+  focusPendingOperatorOption(queueKey);
 }
 
 function buildQueueMessagesList() {
@@ -2083,6 +2273,8 @@ async function executePushMessagesSend() {
   const statusEl = document.getElementById('pushModalStatus');
   const btnSend = document.getElementById('btnConfirmPushSend');
   if (btnSend) btnSend.disabled = true;
+  const navigation = document.querySelectorAll('#pushModal [data-push-step], #btnClosePushModal, #btnCancelPushModal, #btnBackPushStep');
+  navigation.forEach(button => { button.disabled = true; });
 
   let sentCount = 0;
   try {
@@ -2103,7 +2295,7 @@ async function executePushMessagesSend() {
       statusEl.innerText = `Успешно отправлено ${sentCount} сообщ. в Chatzone!`;
     }
     setTimeout(() => {
-      document.getElementById('pushModal').classList.remove('open');
+      closePushModal();
     }, 900);
   } catch (err) {
     addLog('error', `Ошибка отправки в Chatzone: ${err.message}`);
@@ -2114,6 +2306,7 @@ async function executePushMessagesSend() {
     if (btnSend) btnSend.disabled = false;
   } finally {
     PUSH_MODAL_STATE.isSending = false;
+    navigation.forEach(button => { button.disabled = false; });
   }
 }
 
@@ -2124,17 +2317,32 @@ function bindPushModalEvents() {
   const btnCancel = document.getElementById('btnCancelPushModal');
   const btnConfirm = document.getElementById('btnConfirmPushSend');
 
-  const closeModal = () => {
-    if (modalEl) modalEl.classList.remove('open');
-  };
-  if (btnClose) btnClose.onclick = closeModal;
-  if (btnCancel) btnCancel.onclick = closeModal;
-  if (btnConfirm) btnConfirm.onclick = () => executePushMessagesSend();
+  if (btnClose) btnClose.onclick = closePushModal;
+  if (btnCancel) btnCancel.onclick = closePushModal;
+  if (btnConfirm) btnConfirm.onclick = () => { if (PUSH_MODAL_STATE.step === 2) executePushMessagesSend(); };
+  document.getElementById('btnNextPushStep').onclick = () => setPushStep(2);
+  document.getElementById('btnBackPushStep').onclick = () => setPushStep(1);
+  modalEl.querySelectorAll('[data-push-step]').forEach(button => {
+    button.onclick = () => setPushStep(Number(button.dataset.pushStep));
+  });
+  modalEl.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      const dropdown = modalEl.querySelector('.op-picker-dd.open');
+      if (dropdown) dropdown.classList.remove('open'); else closePushModal();
+      event.stopPropagation();
+    }
+    if (event.key !== 'Tab') return;
+    const controls = [...modalEl.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]')].filter(el => el.getClientRects().length);
+    if (!controls.length) return;
+    if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
+    else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
+  });
 
   if (tbody) {
+    tbody.addEventListener('keydown', handleOperatorPickerKeys);
     tbody.addEventListener('focusin', (e) => {
       const inp = e.target.closest('[data-push-qkey]');
-      if (!inp) return;
+      if (!inp || inp.__skipOperatorFocusSearch) return;
       const qKey = inp.getAttribute('data-push-qkey');
       requestOperatorsSearch(qKey, inp.value.trim());
     });
@@ -2172,6 +2380,7 @@ function bindPushModalEvents() {
       if (opt) {
         e.preventDefault();
         e.stopPropagation();
+        const restoreInputFocus = document.activeElement === opt;
         const qKey = opt.getAttribute('data-push-opt-q');
         const upn = opt.getAttribute('data-op-upn') || '';
         const fullName = opt.getAttribute('data-op-name') || '';
@@ -2191,6 +2400,7 @@ function bindPushModalEvents() {
         if (ddEl) ddEl.classList.remove('open');
         const inpEl = document.getElementById(`opInput${qKey}`);
         if (inpEl) inpEl.value = '';
+        if (restoreInputFocus) restoreOperatorInputFocus(inpEl);
       }
     });
   }
@@ -2343,7 +2553,9 @@ function bindAssignSectionEvents(section) {
   }
 
   if (inputEl) {
+    inputEl.addEventListener('keydown', handleOperatorPickerKeys);
     inputEl.addEventListener('focus', () => {
+      if (inputEl.__skipOperatorFocusSearch) return;
       const q = st.selectedOperator ? '' : inputEl.value.trim();
       if (st.searchResults.length > 0 && !q) ddEl.classList.add('open');
       else requestOperatorsSearch(section, q);
@@ -2375,15 +2587,18 @@ function bindAssignSectionEvents(section) {
   }
 
   if (ddEl) {
+    ddEl.addEventListener('keydown', handleOperatorPickerKeys);
     ddEl.addEventListener('click', (e) => {
       e.stopPropagation();
       const opt = e.target.closest('.op-dd-option');
       if (!opt) return;
+      const restoreInputFocus = document.activeElement === opt;
       selectAssignOperator(section, {
         id: Number(opt.getAttribute('data-op-id')),
         fullName: opt.getAttribute('data-op-name') || '',
         upn: opt.getAttribute('data-op-upn') || ''
       });
+      if (restoreInputFocus) restoreOperatorInputFocus(inputEl);
     });
   }
 
@@ -2870,13 +3085,13 @@ function renderWidgetTable(mode) {
   const headerRowSpan = `rowspan="${headerDepth}"`;
   let headerHtml = `<tr>
     <th class="sticky-col" ${headerRowSpan} title="Потяните за правый край столбца для изменения ширины">
-      Группа / ${st.roleTitle} (${dateRu})
+      <button type="button" class="deadline-level-link" data-widget-depth="group" aria-label="Свернуть таблицу до групп" title="Свернуть до групп">Группа</button> / <button type="button" class="deadline-level-link" data-widget-depth="person" aria-label="Раскрыть таблицу до уровня: ${escapeHtml(st.roleTitle)}" title="Раскрыть до сотрудников">${st.roleTitle}</button> / <button type="button" class="deadline-level-link" data-widget-depth="documents" aria-label="Раскрыть таблицу до ${isExec ? 'документов и запросов' : 'документов'} сотрудников" title="Раскрыть до детализации сотрудников">${isExec ? 'Документы и запросы' : 'Документы'}</button> <span class="widget-hierarchy-date">(${dateRu})</span>
       <div class="col-resizer" title="Потяните влево/вправо для изменения ширины первого столбца"></div>
     </th>
-    ${isExec ? `<th class="assigned-col" ${headerRowSpan} title="Документы и внутренние запросы со статусом В работе на момент загрузки очередей">В работе<br><small>очереди · док. / зап.</small></th><th class="assigned-col" ${headerRowSpan} title="Документы и внутренние запросы со статусом На удержании на момент загрузки очередей">На удержании<br><small>очереди · док. / зап.</small></th>` : ''}
-    ${isExec ? `<th class="closed-pair-col" ${headerRowSpan} title="Закрытые документы и внутренние запросы за ${dateRu}">Закрыто<br><small>за ${dateRu} · док. / зап.</small></th>` : ''}
-    <th ${headerRowSpan} data-toggle-breakdown title="Показать или скрыть детализацию общего количества документов за ${dateRu}">
-      Всего документов<br><small>за ${dateRu} · ${st.isTotalsBreakdownExpanded ? '▾ детализация' : '▸ детализация'}</small>
+    ${isExec ? `<th class="assigned-col report-metric-head" ${headerRowSpan} title="Документы и внутренние запросы со статусом В работе на момент загрузки очередей">В работе<small>очереди · док. / зап.</small></th><th class="assigned-col report-metric-head" ${headerRowSpan} title="Документы и внутренние запросы со статусом На удержании на момент загрузки очередей">На удержании<small>очереди · док. / зап.</small></th>` : ''}
+    ${isExec ? `<th class="closed-pair-col report-metric-head" ${headerRowSpan} title="Закрытые документы и внутренние запросы за ${dateRu}">Закрыто<small>за ${dateRu} · док. / зап.</small></th>` : ''}
+    <th class="report-metric-head" ${headerRowSpan} data-toggle-breakdown title="Показать или скрыть детализацию общего количества документов за ${dateRu}">
+      <button type="button" class="report-header-control" aria-expanded="${st.isTotalsBreakdownExpanded}">Всего документов<small>за ${dateRu} · ${st.isTotalsBreakdownExpanded ? '▾ детализация' : '▸ детализация'}</small></button>
     </th>
     ${st.isTotalsBreakdownExpanded ? `<th colspan="${2 + (hasMarkChildren ? sortedMarks.length : 0)}" class="breakdown-group-col">В том числе</th>` : ''}
   </tr>`;
@@ -2884,7 +3099,7 @@ function renderWidgetTable(mode) {
     headerHtml += `<tr>
       <th ${hasMarkChildren ? 'rowspan="2"' : ''}>Без метки</th>
       <th class="marks-parent-col" colspan="${1 + (hasMarkChildren ? sortedMarks.length : 0)}" data-toggle-marks="${mode}" title="Показать или скрыть разбивку по отдельным меткам">
-        С метками <span style="font-size:10.5px; font-weight:500;">${markToggleIcon}</span>
+        <button type="button" class="report-header-control" aria-expanded="${st.isMarksExpanded}">С метками <span style="font-size:10.5px; font-weight:500;">${markToggleIcon}</span></button>
       </th>
     </tr>`;
     if (hasMarkChildren) headerHtml += `<tr><th class="mark-child-col">Всего с метками</th>${sortedMarks.map(m => `<th class="mark-child-col" title="Метка: ${m}">${m}</th>`).join('')}</tr>`;
@@ -2903,8 +3118,8 @@ function renderWidgetTable(mode) {
   const markColumns = st.isTotalsBreakdownExpanded ? 2 + (hasMarkChildren ? sortedMarks.length : 0) : 0;
   const tableColumns = (isExec ? 5 : 2) + markColumns;
 
-  function detailHeading(label, icon, message = '') {
-    return `<tr class="detail-section">
+  function detailHeading(label, icon, message = '', depth = 1) {
+    return `<tr class="detail-section tree-depth-${depth}">
       <td class="sticky-col"><strong><span aria-hidden="true">${icon}</span>${label}</strong></td>
       <td colspan="${tableColumns - 1}">${message}</td></tr>`;
   }
@@ -2924,7 +3139,7 @@ function renderWidgetTable(mode) {
   const expRows = [];
   let html = '';
 
-  function renderRequestBreakdown(requestDocs, contextLabel) {
+  function renderRequestBreakdown(requestDocs, contextLabel, depth = 1) {
     const categories = new Map();
     for (const doc of requestDocs) {
       const category = doc.categoryName || 'Без категории';
@@ -2949,14 +3164,14 @@ function renderWidgetTable(mode) {
         'В_Работе_ASSIGNED': assigned.length, 'На_Удержании_ON_HOLD': onHold.length,
         'Внутренние_Запросы_Закрыто': closed.length, 'Всего': 0, 'Без_Метки': 0, 'С_Меткой_Всего': 0
       });
-      return `<tr class="doctype-row ${theme ? 'request-theme-row' : 'request-category-row'}">
+      return `<tr class="doctype-row ${theme ? 'request-theme-row' : 'request-category-row'} tree-depth-${depth + (theme ? 2 : 1)}">
         <td class="sticky-col" title="${escapeHtml(label)}">${theme ? 'Тема' : 'Категория'} · ${escapeHtml(name)}</td>
         ${detailStatusCells(assigned, onHold, closed, label, contextLabel, 'запр.')}
         <td class="detail-na" colspan="${1 + markColumns}" title="Только для документов">—</td></tr>`;
     }
 
     const message = closedRequestsLoading ? 'Загрузка…' : (categories.size ? '' : 'Нет запросов');
-    const heading = detailHeading('Запросы', CHATZONE_ICON_SVG, message);
+    const heading = detailHeading('Запросы', CHATZONE_ICON_SVG, message, depth);
     return heading + Array.from(categories).sort((a, b) => b[1].docs.length - a[1].docs.length || a[0].localeCompare(b[0], 'ru')).map(([category, { docs, themes }]) => {
       const categoryRow = renderRequestRow(category, '', docs);
       const themeRows = Array.from(themes).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'ru'))
@@ -2998,7 +3213,7 @@ function renderWidgetTable(mode) {
     expRows.push(gExp);
 
     html += `<tr class="group-row">
-      <td class="sticky-col" data-grp="${escapeHtml(g.groupName)}">${isCol ? '▶' : '▼'} ${g.groupName} <span class="grp-badge">${sortedUsers.length}</span>${detailControls('data-grp-types', g.groupName, !isCol && isGroupTypesExpanded, groupRequestKey, !isCol && isGroupRequestsExpanded)}</td>
+      <td class="sticky-col" data-grp="${escapeHtml(g.groupName)}"><span class="group-line"><button type="button" class="obi-row-disclosure" aria-expanded="${!isCol}" aria-label="${isCol ? 'Развернуть' : 'Свернуть'} группу ${escapeHtml(g.groupName)}"></button><span class="group-name" title="${escapeHtml(g.groupName)}">${escapeHtml(g.groupName)}</span><span class="grp-badge">${sortedUsers.length}</span>${detailControls('data-grp-types', g.groupName, !isCol && isGroupTypesExpanded, groupRequestKey, !isCol && isGroupRequestsExpanded)}</span></td>
       ${isExec ? makePairedStatusCell(g.assigned, g.internalRequestsInWork, `Группа: ${g.groupName}`, 'Документы и внутренние запросы', 'в работе (снимок очередей)') : ''}
       ${isExec ? makePairedStatusCell(g.onHold, g.internalRequestsOnHold, `Группа: ${g.groupName}`, 'Документы и внутренние запросы', 'на удержании (снимок очередей)') : ''}
       ${isExec ? makePairedClosedCell(g.all, g.internalRequests, closedRequestsLoading, `Группа: ${g.groupName}`, 'Итого', dateRu) : ''}
@@ -3017,7 +3232,7 @@ function renderWidgetTable(mode) {
         };
         sortedMarks.forEach(m => { row[`Метка: ${m}`] = (dt.byMark[m] || []).length; });
         expRows.push(row);
-        html += `<tr class="doctype-row"><td class="sticky-col" title="${escapeHtml(dt.docType)}">${escapeHtml(dt.docType)}</td>${detailStatusCells(dt.assigned, dt.onHold, dt.all, `Группа: ${g.groupName} · ${dt.docType}`, 'Документы этого типа', 'док.')}${makeDrillCell(dt.all, `Группа: ${g.groupName} · ${dt.docType}`, `Все документы типа «${dt.docType}» за ${dateRu}`, mode)}${renderBreakdownCells(dt.noMark, dt.withMarks, dt.byMark, `Группа: ${g.groupName} · ${dt.docType}`, '')}</tr>`;
+        html += `<tr class="doctype-row tree-depth-2"><td class="sticky-col" title="${escapeHtml(dt.docType)}">${escapeHtml(dt.docType)}</td>${detailStatusCells(dt.assigned, dt.onHold, dt.all, `Группа: ${g.groupName} · ${dt.docType}`, 'Документы этого типа', 'док.')}${makeDrillCell(dt.all, `Группа: ${g.groupName} · ${dt.docType}`, `Все документы типа «${dt.docType}» за ${dateRu}`, mode)}${renderBreakdownCells(dt.noMark, dt.withMarks, dt.byMark, `Группа: ${g.groupName} · ${dt.docType}`, '')}</tr>`;
       });
     }
 
@@ -3051,7 +3266,7 @@ function renderWidgetTable(mode) {
 
         html += `<tr class="operator-row">
           <td class="sticky-col" data-usr="${escapeHtml(userKey)}" title="Развернуть детализацию сотрудника">
-            <span class="operator-line"><span class="operator-arrow" aria-hidden="true">${isUserExp || isUserRequestsExpanded ? '▼' : '▶'}</span><span class="operator-name" title="${escapeHtml(u.person)}">${personDisplayHtml}</span>${statusRender.html}${actionsHtml}${detailControls('data-usr-types', userKey, isUserExp, userRequestKey, isUserRequestsExpanded)}</span>
+            <span class="operator-line"><button type="button" class="obi-row-disclosure" aria-expanded="${isUserExp || isUserRequestsExpanded}" aria-label="${isUserExp || isUserRequestsExpanded ? 'Свернуть' : 'Развернуть'} ${escapeHtml(u.person)}"></button><span class="operator-name" title="${escapeHtml(u.person)}">${personDisplayHtml}</span>${statusRender.html}${actionsHtml}</span>
           </td>
       ${isExec ? makePairedStatusCell(u.assigned, u.internalRequestsInWork, u.person, `Группа: ${g.groupName}`, 'в работе (снимок очередей)') : ''}
       ${isExec ? makePairedStatusCell(u.onHold, u.internalRequestsOnHold, u.person, `Группа: ${g.groupName}`, 'на удержании (снимок очередей)') : ''}
@@ -3061,7 +3276,7 @@ function renderWidgetTable(mode) {
         </tr>`;
 
         if (isUserExp) {
-          html += detailHeading('Документы', DOC_ICON_SVG, sortedDocTypes.length ? '' : 'Нет документов');
+          html += detailHeading('Документы', DOC_ICON_SVG, sortedDocTypes.length ? '' : 'Нет документов', 2);
           sortedDocTypes.forEach(dt => {
             const dtExp = {
               ...exportTimes, [st.dateColName]: dateRu, 'Группа': g.groupName,
@@ -3072,7 +3287,7 @@ function renderWidgetTable(mode) {
             sortedMarks.forEach(m => { dtExp[`Метка: ${m}`] = (dt.byMark[m] || []).length; });
             expRows.push(dtExp);
 
-            html += `<tr class="doctype-row">
+            html += `<tr class="doctype-row tree-depth-3">
               <td class="sticky-col" title="${escapeHtml(dt.docType)}">${escapeHtml(dt.docType)}</td>
               ${detailStatusCells(dt.assigned, dt.onHold, dt.all, `${u.person} · ${dt.docType}`, 'Документы этого типа', 'док.')}
               ${makeDrillCell(dt.all, `${u.person} · ${dt.docType}`, `Все документы типа «${dt.docType}» за ${dateRu}`, mode)}
@@ -3080,7 +3295,7 @@ function renderWidgetTable(mode) {
             </tr>`;
           });
         }
-        if (isUserRequestsExpanded) html += renderRequestBreakdown(userRequests, `${g.groupName} · ${u.person}`);
+        if (isUserRequestsExpanded) html += renderRequestBreakdown(userRequests, `${g.groupName} · ${u.person}`, 2);
       });
     }
   });
@@ -3117,7 +3332,7 @@ function renderWidgetTable(mode) {
         };
         sortedMarks.forEach(m => { row[`Метка: ${m}`] = (dt.byMark[m] || []).length; });
         expRows.push(row);
-        html += `<tr class="doctype-row"><td class="sticky-col" title="${escapeHtml(dt.docType)}">${escapeHtml(dt.docType)}</td>${detailStatusCells(dt.assigned, dt.onHold, dt.all, `Все подразделения · ${dt.docType}`, 'Документы этого типа', 'док.')}${makeDrillCell(dt.all, `Общий итог · ${dt.docType}`, `Все документы типа «${dt.docType}» за ${dateRu}`, mode)}${renderBreakdownCells(dt.noMark, dt.withMarks, dt.byMark, `Общий итог · ${dt.docType}`, '')}</tr>`;
+        html += `<tr class="doctype-row tree-depth-2"><td class="sticky-col" title="${escapeHtml(dt.docType)}">${escapeHtml(dt.docType)}</td>${detailStatusCells(dt.assigned, dt.onHold, dt.all, `Все подразделения · ${dt.docType}`, 'Документы этого типа', 'док.')}${makeDrillCell(dt.all, `Общий итог · ${dt.docType}`, `Все документы типа «${dt.docType}» за ${dateRu}`, mode)}${renderBreakdownCells(dt.noMark, dt.withMarks, dt.byMark, `Общий итог · ${dt.docType}`, '')}</tr>`;
       });
     }
     if (st.totalRequestThemesExpanded) html += renderRequestBreakdown(allInternalRequests, 'Общий итог');
@@ -3295,6 +3510,29 @@ function bindWidgetEvents(mode) {
 
   document.getElementById(`${p}Table`).addEventListener('click', (e) => {
     if (e.target.closest('.col-resizer') || e.target.closest('[data-copy-upn]') || e.target.closest('[data-chatzone-link]')) return;
+    const depthButton = e.target.closest('[data-widget-depth]');
+    if (depthButton) {
+      const depth = depthButton.dataset.widgetDepth;
+      setAllGroupsExpanded(st, depth !== 'group');
+      st.expandedUsers.clear();
+      st.expandedGroupDocTypes.clear();
+      st.expandedGroupRequestThemes.clear();
+      st.expandedUserRequestThemes.clear();
+      if (depth === 'documents') {
+        const source = mode === 'executors' ? [...st.docs, ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs, ...rawInternalRequestsInWork, ...rawInternalRequestsOnHold] : st.docs;
+        source.forEach(doc => {
+          const user = `${getGroupByMode(doc, mode)}__${getPersonByMode(doc, mode)}`;
+          st.expandedUsers.add(user);
+          if (mode === 'executors') st.expandedUserRequestThemes.add('user:' + encodeURIComponent(user));
+        });
+      }
+      st.totalDocTypesExpanded = false;
+      st.totalRequestThemesExpanded = false;
+      st.allUsersExpanded = false;
+      animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
+      document.querySelector(`#${p}Table [data-widget-depth="${depth}"]`)?.focus();
+      return;
+    }
     const requestThemes = e.target.closest('[data-request-themes]');
     if (requestThemes) {
       e.stopPropagation();
@@ -3309,17 +3547,21 @@ function bindWidgetEvents(mode) {
         if (st.expandedUserRequestThemes.has(key)) st.expandedUserRequestThemes.delete(key);
         else st.expandedUserRequestThemes.add(key);
       }
-      renderWidgetTable(mode);
+      animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
       return;
     }
     if (e.target.closest('[data-toggle-breakdown]')) {
+      const restoreFocus = e.target.closest('.report-header-control') === document.activeElement;
       st.isTotalsBreakdownExpanded = !st.isTotalsBreakdownExpanded;
       renderWidgetTable(mode);
+      if (restoreFocus) document.querySelector(`#${p}Table [data-toggle-breakdown] .report-header-control`)?.focus();
       return;
     }
     if (e.target.closest(`[data-toggle-marks="${mode}"]`)) {
+      const restoreFocus = e.target.closest('.report-header-control') === document.activeElement;
       st.isMarksExpanded = !st.isMarksExpanded;
       renderWidgetTable(mode);
+      if (restoreFocus) document.querySelector(`#${p}Table [data-toggle-marks] .report-header-control`)?.focus();
       return;
     }
     const grpTypes = e.target.closest('[data-grp-types]');
@@ -3330,78 +3572,51 @@ function bindWidgetEvents(mode) {
       st.groupExpansion.set(gName, true);
       if (wasVisible) st.expandedGroupDocTypes.delete(gName);
       else st.expandedGroupDocTypes.add(gName);
-      renderWidgetTable(mode);
+      animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
       return;
     }
     const totalTypes = e.target.closest('[data-total-types]');
     if (totalTypes) {
       st.totalDocTypesExpanded = !st.totalDocTypesExpanded;
-      renderWidgetTable(mode);
+      animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
       return;
     }
     const grp = e.target.closest('[data-grp]');
     if (grp) {
       const gName = grp.getAttribute('data-grp');
-      if (!isGroupExpanded(st, gName)) {
-        st.groupExpansion.set(gName, true);
-        st.expandedGroupDocTypes.add(gName);
-        if (mode === 'executors') st.expandedGroupRequestThemes.add('group:' + encodeURIComponent(gName));
-      } else st.groupExpansion.set(gName, false);
-      renderWidgetTable(mode);
+      const restoreDisclosureFocus = e.target.closest('.obi-row-disclosure') === document.activeElement;
+      // Opening the group reveals its employees; document/request breakdowns stay independent.
+      st.groupExpansion.set(gName, !isGroupExpanded(st, gName));
+      animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
+      if (restoreDisclosureFocus) {
+        const row = Array.from(document.querySelectorAll(`#${p}Table [data-grp]`)).find(node => node.getAttribute('data-grp') === gName);
+        if (row) row.querySelector('.obi-row-disclosure')?.focus();
+      }
       return;
     }
-    const docTypes = e.target.closest('[data-usr-types]');
     const usr = e.target.closest('[data-usr]');
     if (usr) {
       const userKey = usr.getAttribute('data-usr');
+      const restoreDisclosureFocus = e.target.closest('.obi-row-disclosure') === document.activeElement;
       const requestKey = 'user:' + encodeURIComponent(userKey);
-      const both = !docTypes && mode === 'executors';
-      const open = st.expandedUsers.has(userKey) && (!both || st.expandedUserRequestThemes.has(requestKey));
+      const both = mode === 'executors';
+      const open = st.expandedUsers.has(userKey) || (both && st.expandedUserRequestThemes.has(requestKey));
       if (open) st.expandedUsers.delete(userKey);
       else st.expandedUsers.add(userKey);
       if (both) {
         if (open) st.expandedUserRequestThemes.delete(requestKey);
         else st.expandedUserRequestThemes.add(requestKey);
       }
-      renderWidgetTable(mode);
+      animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
+      if (restoreDisclosureFocus) {
+        const row = Array.from(document.querySelectorAll(`#${p}Table [data-usr]`)).find(node => node.getAttribute('data-usr') === userKey);
+        if (row) row.querySelector('.obi-row-disclosure')?.focus();
+      }
       return;
     }
     const cell = e.target.closest('[data-drill]');
     if (cell) openDrawer(cell.getAttribute('data-drill'));
   });
-
-  document.getElementById(`${p}BtnToggleMarksCols`).onclick = () => {
-    st.isMarksExpanded = !st.isMarksExpanded;
-    renderWidgetTable(mode);
-  };
-
-  document.getElementById(`${p}BtnToggleDocTypes`).onclick = () => {
-    st.allUsersExpanded = !st.allUsersExpanded;
-    st.totalDocTypesExpanded = st.allUsersExpanded;
-    st.totalRequestThemesExpanded = mode === 'executors' && st.allUsersExpanded;
-    const label = mode === 'executors' ? 'документы и запросы' : 'документы';
-    document.getElementById(`${p}BtnToggleDocTypes`).textContent = `${st.allUsersExpanded ? 'Свернуть' : 'Развернуть'} ${label}`;
-    if (st.allUsersExpanded) {
-      const allSource = mode === 'executors' ? [...st.docs, ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs, ...rawInternalRequestsInWork, ...rawInternalRequestsOnHold] : st.docs;
-      setAllGroupsExpanded(st, true);
-      allSource.forEach(d => {
-        const group = getGroupByMode(d, mode);
-        const user = `${group}__${getPersonByMode(d, mode)}`;
-        st.expandedUsers.add(user);
-        st.expandedGroupDocTypes.add(group);
-        if (mode === 'executors' && d.isInternalRequest) {
-          st.expandedGroupRequestThemes.add('group:' + encodeURIComponent(group));
-          st.expandedUserRequestThemes.add('user:' + encodeURIComponent(user));
-        }
-      });
-    } else {
-      st.expandedUsers.clear();
-      st.expandedGroupDocTypes.clear();
-      st.expandedGroupRequestThemes.clear();
-      st.expandedUserRequestThemes.clear();
-    }
-    renderWidgetTable(mode);
-  };
 
   document.getElementById(`${p}Date`).addEventListener('change', () => fetchWidgetData(mode, false));
   document.getElementById(`${p}BtnReload`).onclick = () => fetchWidgetData(mode);
@@ -3430,15 +3645,6 @@ function bindWidgetEvents(mode) {
       syncExecutorSharedFilter(`${p}WrapQueue`, 'Queue', false);
       syncExecutorSharedFilter(`${p}WrapOrigin`, 'Origin', false);
     }
-    renderWidgetTable(mode);
-  };
-
-  document.getElementById(`${p}BtnExpandGroups`).onclick = () => {
-    setAllGroupsExpanded(st, true);
-    renderWidgetTable(mode);
-  };
-  document.getElementById(`${p}BtnCollapseGroups`).onclick = () => {
-    setAllGroupsExpanded(st, false);
     renderWidgetTable(mode);
   };
 
@@ -3717,3 +3923,406 @@ setInterval(() => {
   if (!document.hidden) checkForGithubUpdates();
 }, VERSION_CHECK_INTERVAL);
 checkForGithubUpdates();
+
+
+// The production UI enhancements are bundled for compatibility with existing updaters.
+if (document.body && typeof document.body.querySelectorAll === "function") {
+
+/* preview-calendar.js */
+/* Preview-only calendar for the dashboard's single-date fields. */
+(function () {
+  'use strict';
+
+  const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const IDS = ['exDate', 'rgDate', 'dueTargetDate'];
+  const DAY_MS = 86400000;
+  const moscowDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' });
+  const fullDate = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  let active = null;
+
+  function utcDate(year, month, day) {
+    const date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(year, month, day);
+    return date;
+  }
+  function toYmd(date) {
+    const year = String(date.getUTCFullYear()).padStart(4, '0');
+    return `${year}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+  }
+  function parseYmd(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return null;
+    const [year, month, day] = value.split('-').map(Number);
+    if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const date = utcDate(year, month - 1, day);
+    return toYmd(date) === value ? date : null;
+  }
+  function addMonths(year, month, offset) {
+    const date = utcDate(year, month + offset, 1);
+    return { year: date.getUTCFullYear(), month: date.getUTCMonth() };
+  }
+  function dateEnabled(input, value) {
+    return !!parseYmd(value) && (!input.min || value >= input.min) && (!input.max || value <= input.max);
+  }
+  function focusDateForMonth(input, year, month, day) {
+    const last = utcDate(year, month + 1, 0).getUTCDate();
+    let value = toYmd(utcDate(year, month, Math.min(Math.max(day || 1, 1), last)));
+    const first = toYmd(utcDate(year, month, 1)), end = toYmd(utcDate(year, month, last));
+    if (parseYmd(input.min) && value < input.min && input.min <= end) value = input.min;
+    if (parseYmd(input.max) && value > input.max && input.max >= first) value = input.max;
+    return value;
+  }
+  function displayDate(value) {
+    const date = parseYmd(value);
+    return date ? fullDate.format(date) : value;
+  }
+  function queryDay(value) {
+    if (!active) return null;
+    return active.popup.querySelector(`[data-calendar-day="${value}"]:not(.pv-calendar-outside)`) || active.popup.querySelector(`[data-calendar-day="${value}"]`);
+  }
+  function calendarMonthMarkup(year, month, offset) {
+    const first = utcDate(year, month, 1);
+    const mondayOffset = (first.getUTCDay() + 6) % 7;
+    const gridStart = utcDate(year, month, 1 - mondayOffset);
+    const selected = active.input.value;
+    const today = moscowDate.format(new Date());
+    const minYear = Math.max(1, Math.min(year - 100, Number((active.input.min || '').slice(0, 4)) || year));
+    const maxYear = Math.min(9999, Math.max(year + 100, Number((active.input.max || '').slice(0, 4)) || year));
+    let rows = '';
+    for (let week = 0; week < 6; week++) {
+      let days = '';
+      for (let day = 0; day < 7; day++) {
+        const date = new Date(gridStart.getTime() + (week * 7 + day) * DAY_MS);
+        if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) { days += '<span role="gridcell" aria-disabled="true"></span>'; continue; }
+        const value = toYmd(date), outside = date.getUTCMonth() !== month;
+        const classes = ['pv-calendar-day', outside ? 'pv-calendar-outside' : '', day >= 5 ? 'pv-calendar-weekend' : '', value === today ? 'pv-calendar-today' : '', value === selected && !outside ? 'pv-calendar-selected' : ''].filter(Boolean).join(' ');
+        days += `<button type="button" role="gridcell" class="${classes}" data-calendar-day="${value}" aria-label="${displayDate(value)}" aria-selected="${value === selected && !outside}"${value === today ? ' aria-current="date"' : ''} tabindex="${value === active.focusDate && !outside ? '0' : '-1'}"${dateEnabled(active.input, value) ? '' : ' disabled'}>${date.getUTCDate()}</button>`;
+      }
+      rows += `<div class="pv-calendar-row" role="row">${days}</div>`;
+    }
+    const months = MONTHS.map((name, index) => `<option value="${index}"${index === month ? ' selected' : ''}>${name}</option>`).join('');
+    let years = '';
+    for (let value = minYear; value <= maxYear; value++) years += `<option value="${value}"${value === year ? ' selected' : ''}>${value}</option>`;
+    return `<section class="pv-calendar-month" data-month-offset="${offset}" aria-label="${MONTHS[month]} ${year}"><div class="pv-calendar-selects"><label class="pv-calendar-visually-hidden" for="pv-month-${offset}">Месяц</label><select id="pv-month-${offset}" data-calendar-month aria-label="Месяц ${offset + 1}">${months}</select><label class="pv-calendar-visually-hidden" for="pv-year-${offset}">Год</label><select id="pv-year-${offset}" data-calendar-year aria-label="Год ${offset + 1}">${years}</select></div><div role="grid" aria-label="${MONTHS[month]} ${year}"><div class="pv-calendar-row pv-calendar-weekdays" role="row">${WEEKDAYS.map(day => `<span role="columnheader">${day}</span>`).join('')}</div>${rows}</div></section>`;
+  }
+  function positionPopup() {
+    if (!active) return;
+    const rect = active.anchor.getBoundingClientRect(), popup = active.popup;
+    const width = Math.min(window.innerWidth - 16, active.monthCount === 2 ? 568 : 292);
+    popup.style.width = `${Math.max(0, width)}px`;
+    const popupRect = popup.getBoundingClientRect();
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - popupRect.width - 8));
+    const below = window.innerHeight - rect.bottom, above = rect.top;
+    const top = below >= popupRect.height + 8 || below >= above
+      ? Math.min(rect.bottom + 8, Math.max(8, window.innerHeight - popupRect.height - 8))
+      : Math.max(8, rect.top - popupRect.height - 8);
+    popup.style.left = `${left}px`;
+    popup.style.top = `${top}px`;
+  }
+  function render(focusDay = false) {
+    if (!active) return;
+    const second = addMonths(active.year, active.month, 1);
+    const count = window.innerWidth >= 720 && second.year <= 9999 ? 2 : 1;
+    active.monthCount = count;
+    active.popup.dataset.monthCount = String(count);
+    const firstMonth = active.year === 1 && active.month === 0;
+    const lastMonth = active.year === 9999 && active.month === 11;
+    active.popup.innerHTML = `<div class="pv-calendar-navigation"><button type="button" class="pv-calendar-nav" data-calendar-prev aria-label="Предыдущий месяц"${firstMonth ? ' disabled' : ''}>‹</button><span class="pv-calendar-title">Выберите дату</span><button type="button" class="pv-calendar-nav" data-calendar-next aria-label="Следующий месяц"${lastMonth ? ' disabled' : ''}>›</button></div><div class="pv-calendar-months">${calendarMonthMarkup(active.year, active.month, 0)}${count === 2 ? calendarMonthMarkup(second.year, second.month, 1) : ''}</div>`;
+    positionPopup();
+    if (focusDay) {
+      const day = queryDay(active.focusDate);
+      const fallback = active.popup.querySelector('[data-calendar-prev]:not(:disabled)') || active.popup.querySelector('[data-calendar-next]:not(:disabled)') || active.popup.querySelector('[data-calendar-month]');
+      (day && !day.disabled ? day : fallback)?.focus();
+    }
+  }
+  function close(restoreFocus = false) {
+    if (!active) return;
+    const { button, popup, input } = active;
+    button.setAttribute('aria-expanded', 'false');
+    popup.remove();
+    active = null;
+    if (restoreFocus && button.isConnected && !input.hidden && !input.disabled) button.focus();
+  }
+  function open(input, button, anchor) {
+    if (active && active.input === input) { close(true); return; }
+    close(false);
+    if (input.disabled || input.hidden) return;
+    let current = parseYmd(input.value) || parseYmd(moscowDate.format(new Date()));
+    if (input.min && toYmd(current) < input.min && parseYmd(input.min)) current = parseYmd(input.min);
+    if (input.max && toYmd(current) > input.max && parseYmd(input.max)) current = parseYmd(input.max);
+    const popup = document.createElement('div');
+    popup.className = 'pv-calendar';
+    popup.id = 'pv-calendar-popup';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', button.getAttribute('aria-label') || 'Выбор даты');
+    document.body.appendChild(popup);
+    active = { input, button, anchor, popup, year: current.getUTCFullYear(), month: current.getUTCMonth(), focusDate: toYmd(current), monthCount: 1 };
+    button.setAttribute('aria-expanded', 'true');
+    render();
+    const day = queryDay(active.focusDate);
+    const fallback = popup.querySelector('[data-calendar-prev]:not(:disabled)') || popup.querySelector('[data-calendar-next]:not(:disabled)') || popup.querySelector('[data-calendar-month]');
+    (day && !day.disabled ? day : fallback)?.focus();
+  }
+  function changeMonth(offset) {
+    const next = addMonths(active.year, active.month, offset);
+    if (next.year < 1 || next.year > 9999) return;
+    active.year = next.year; active.month = next.month;
+    const day = parseYmd(active.focusDate)?.getUTCDate() || 1;
+    const last = utcDate(next.year, next.month + 1, 0).getUTCDate();
+    active.focusDate = focusDateForMonth(active.input, next.year, next.month, Math.min(day, last));
+    render();
+    const nav = active.popup.querySelector(offset < 0 ? '[data-calendar-prev]' : '[data-calendar-next]');
+    const other = active.popup.querySelector(offset < 0 ? '[data-calendar-next]' : '[data-calendar-prev]');
+    const dayButton = queryDay(active.focusDate);
+    (nav && !nav.disabled ? nav : other && !other.disabled ? other : dayButton && !dayButton.disabled ? dayButton : active.popup.querySelector('[data-calendar-month]'))?.focus();
+  }
+  function setFocusDate(date) {
+    if (!active || date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) return;
+    const value = toYmd(date);
+    if (!dateEnabled(active.input, value)) return;
+    const visible = [addMonths(active.year, active.month, 0), ...(active.monthCount === 2 ? [addMonths(active.year, active.month, 1)] : [])];
+    if (!visible.some(month => month.year === date.getUTCFullYear() && month.month === date.getUTCMonth())) {
+      active.year = date.getUTCFullYear(); active.month = date.getUTCMonth();
+    }
+    active.focusDate = value; render(true);
+  }
+  function choose(value) {
+    if (!active || !dateEnabled(active.input, value)) return;
+    const input = active.input, changed = input.value !== value;
+    close(true);
+    if (changed) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  function initialize() {
+    for (const id of IDS) {
+      const input = document.getElementById(id);
+      if (!input || input.dataset.previewCalendar === 'ready') continue;
+      input.dataset.previewCalendar = 'ready';
+      const wrapper = document.createElement('span');
+      wrapper.className = 'pv-calendar-field';
+      input.before(wrapper); wrapper.appendChild(input);
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'pv-calendar-trigger';
+      const label = input.getAttribute('aria-label') || (input.labels && input.labels[0]?.textContent.trim()) || 'Дата';
+      button.setAttribute('aria-label', `Открыть календарь: ${label}`);
+      button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', 'pv-calendar-popup'); button.setAttribute('aria-expanded', 'false');
+      button.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3.5v4M16.5 3.5v4M4 10h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+      wrapper.appendChild(button);
+      function syncState() { wrapper.hidden = input.hidden; button.disabled = input.disabled; if (active && active.input === input && (input.hidden || input.disabled)) close(false); }
+      syncState();
+      new MutationObserver(syncState).observe(input, { attributes: true, attributeFilter: ['hidden', 'disabled'] });
+      const widget = input.closest('[id^="widget"]');
+      if (widget) new MutationObserver(() => {
+        if (active && active.input === input && (widget.hidden || widget.getAttribute('aria-hidden') === 'true' || widget.style.display === 'none')) close(false);
+      }).observe(widget, { attributes: true, attributeFilter: ['hidden', 'style', 'aria-hidden'] });
+      button.addEventListener('click', () => open(input, button, wrapper));
+      input.addEventListener('keydown', event => { if ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4') { event.preventDefault(); open(input, button, wrapper); } });
+      input.addEventListener('change', () => { if (!active || active.input !== input) return; const date = parseYmd(input.value); if (date) { active.year = date.getUTCFullYear(); active.month = date.getUTCMonth(); active.focusDate = toYmd(date); render(); } });
+    }
+  }
+  document.addEventListener('click', event => {
+    if (!active) return;
+    const target = event.target;
+    if (!active.popup.contains(target)) { if (!active.anchor.contains(target)) close(false); return; }
+    const day = target.closest('[data-calendar-day]');
+    if (day && !day.disabled) { choose(day.dataset.calendarDay); return; }
+    if (target.closest('[data-calendar-prev]')) changeMonth(-1);
+    else if (target.closest('[data-calendar-next]')) changeMonth(1);
+  });
+  document.addEventListener('change', event => {
+    if (!active || !active.popup.contains(event.target)) return;
+    const section = event.target.closest('[data-month-offset]');
+    if (!section || !event.target.matches('[data-calendar-month], [data-calendar-year]')) return;
+    const year = Number(section.querySelector('[data-calendar-year]').value), month = Number(section.querySelector('[data-calendar-month]').value);
+    let next = addMonths(year, month, -Number(section.dataset.monthOffset));
+    if (next.year < 1) next = { year, month };
+    active.year = next.year; active.month = next.month;
+    active.focusDate = focusDateForMonth(active.input, year, month, 1);
+    const isMonth = event.target.matches('[data-calendar-month]'), offset = section.dataset.monthOffset;
+    render();
+    active.popup.querySelector(`[data-month-offset="${offset}"] ${isMonth ? '[data-calendar-month]' : '[data-calendar-year]'}`)?.focus();
+  });
+  document.addEventListener('keydown', event => {
+    if (!active) return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return; }
+    const day = event.target.closest('[data-calendar-day]');
+    if (!day || !active.popup.contains(day)) return;
+    const date = parseYmd(day.dataset.calendarDay);
+    if (!date) return;
+    const deltas = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -((date.getUTCDay() + 6) % 7), End: 6 - ((date.getUTCDay() + 6) % 7) };
+    if (Object.hasOwn(deltas, event.key)) { event.preventDefault(); setFocusDate(new Date(date.getTime() + deltas[event.key] * DAY_MS)); }
+    else if (event.key === 'PageUp' || event.key === 'PageDown') {
+      event.preventDefault();
+      const next = addMonths(date.getUTCFullYear(), date.getUTCMonth(), (event.key === 'PageUp' ? -1 : 1) * (event.shiftKey ? 12 : 1));
+      if (next.year < 1 || next.year > 9999) return;
+      const last = utcDate(next.year, next.month + 1, 0).getUTCDate();
+      setFocusDate(utcDate(next.year, next.month, Math.min(date.getUTCDate(), last)));
+    }
+  });
+  document.addEventListener('focusin', event => { if (active && !active.popup.contains(event.target) && !active.anchor.contains(event.target)) close(false); });
+  window.addEventListener('resize', () => {
+    if (!active) return;
+    const focused = document.activeElement, inPopup = active.popup.contains(focused);
+    const day = inPopup && focused.closest('[data-calendar-day]');
+    const month = inPopup && focused.closest('[data-month-offset]');
+    const selector = !inPopup ? '' : day ? '' : focused.matches('[data-calendar-prev]') ? '[data-calendar-prev]' : focused.matches('[data-calendar-next]') ? '[data-calendar-next]' : month && focused.matches('[data-calendar-month]') ? '[data-calendar-month]' : month && focused.matches('[data-calendar-year]') ? '[data-calendar-year]' : '';
+    if (day && window.innerWidth < 720) { const date = parseYmd(day.dataset.calendarDay); if (date) { active.year = date.getUTCFullYear(); active.month = date.getUTCMonth(); active.focusDate = toYmd(date); } }
+    else if (month && window.innerWidth < 720 && Number(month.dataset.monthOffset) === 1) {
+      const year = Number(month.querySelector('[data-calendar-year]').value), value = Number(month.querySelector('[data-calendar-month]').value);
+      if (year >= 1 && year <= 9999 && value >= 0 && value <= 11) {
+        const previous = parseYmd(active.focusDate);
+        active.year = year; active.month = value;
+        active.focusDate = focusDateForMonth(active.input, year, value, previous && previous.getUTCFullYear() === year && previous.getUTCMonth() === value ? previous.getUTCDate() : 1);
+      }
+    }
+    if (window.innerWidth < 720) {
+      const current = parseYmd(active.focusDate);
+      if (!current || current.getUTCFullYear() !== active.year || current.getUTCMonth() !== active.month) {
+        active.focusDate = focusDateForMonth(active.input, active.year, active.month, 1);
+      }
+    }
+    const offset = month && window.innerWidth >= 720 ? month.dataset.monthOffset : '0';
+    render(!!day);
+    if (selector) (active.popup.querySelector(month ? `[data-month-offset="${offset}"] ${selector}` : selector) || active.popup.querySelector('[data-calendar-prev]'))?.focus();
+  });
+  window.addEventListener('scroll', positionPopup, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, { once: true });
+  else initialize();
+}());
+
+
+/* preview-widget-ui.js */
+/* Preview-only compact OBI select and table display preferences. */
+(() => {
+  'use strict';
+  const selectSelector = '.deadline-settings-content select, #deadlineAggregateExpandLevel';
+  const enhanced = new WeakSet();
+  function enhanceSelect(select) {
+    if (enhanced.has(select)) return;
+    enhanced.add(select);
+    const label = select.closest('label');
+    const labelText = select.getAttribute('aria-label') || (label ? Array.from(label.childNodes).filter(node => node.nodeType === 3).map(node => node.textContent).join(' ').trim() : '') || 'Выбор';
+    const wrap = document.createElement('span');
+    wrap.className = 'obi-compact-select';
+    const trigger = document.createElement('button');
+    trigger.type = 'button'; trigger.className = 'obi-compact-select-trigger';
+    trigger.setAttribute('aria-label', labelText); trigger.setAttribute('aria-haspopup', 'listbox'); trigger.setAttribute('aria-expanded', 'false');
+    const value = document.createElement('span'); value.className = 'obi-compact-select-value';
+    const arrow = document.createElement('span'); arrow.className = 'obi-compact-select-chevron'; arrow.setAttribute('aria-hidden', 'true');
+    trigger.append(value, arrow);
+    const list = document.createElement('span'); list.className = 'obi-compact-select-list'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', labelText); list.hidden = true;
+    wrap.append(trigger, list); select.insertAdjacentElement('afterend', wrap);
+    select.classList.add('obi-select-source'); select.tabIndex = -1; select.setAttribute('aria-hidden', 'true');
+    function close(focus) {
+      wrap.classList.remove('open'); list.hidden = true; trigger.setAttribute('aria-expanded', 'false');
+      if (focus && trigger.isConnected && !trigger.disabled) trigger.focus();
+    }
+    function sync() {
+      const option = select.options[select.selectedIndex];
+      value.textContent = option ? option.textContent : 'Выберите значение';
+      trigger.setAttribute('aria-label', labelText + ': ' + value.textContent);
+      trigger.disabled = select.disabled;
+      if (trigger.disabled) close(false);
+      else if (document.activeElement === select) trigger.focus();
+      if (!wrap.classList.contains('open')) return;
+      list.replaceChildren();
+      Array.from(select.options).forEach(item => {
+        const choice = document.createElement('button'); choice.type = 'button'; choice.className = 'obi-compact-select-option';
+        choice.setAttribute('role', 'option'); choice.setAttribute('aria-selected', String(item.selected)); choice.disabled = item.disabled;
+        choice.tabIndex = -1; choice.textContent = item.textContent;
+        choice.addEventListener('click', event => {
+          event.preventDefault();
+          select.value = item.value; close(false); select.dispatchEvent(new Event('change', { bubbles: true }));
+          if (trigger.isConnected && !trigger.disabled && (document.activeElement === choice || document.activeElement === document.body)) trigger.focus();
+        });
+        list.append(choice);
+      });
+    }
+    function open(focusOption) {
+      document.querySelectorAll('.obi-compact-select.open').forEach(other => { if (other !== wrap) other.querySelector('.obi-compact-select-trigger')?.click(); });
+      if (trigger.disabled) return;
+      wrap.classList.add('open'); list.hidden = false; trigger.setAttribute('aria-expanded', 'true'); sync();
+      if (focusOption) (list.querySelector('[aria-selected="true"]:not(:disabled)') || list.querySelector('button:not(:disabled)'))?.focus();
+    }
+    trigger.addEventListener('click', event => { event.preventDefault(); wrap.classList.contains('open') ? close(false) : open(false); });
+    // A wrapping label must never invoke the hidden native select's popup.
+    select.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); if (!trigger.disabled) open(false); });
+    trigger.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); open(true); }
+    });
+    wrap.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && wrap.classList.contains('open')) { event.preventDefault(); event.stopPropagation(); close(true); return; }
+      if (!wrap.classList.contains('open') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const choices = Array.from(list.querySelectorAll('button:not(:disabled)')); if (!choices.length) return;
+      event.preventDefault(); event.stopPropagation();
+      const index = choices.indexOf(document.activeElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : event.key === 'ArrowDown' ? Math.min(choices.length - 1, index + 1) : Math.max(0, index < 0 ? choices.length - 1 : index - 1);
+      choices[next].focus();
+    });
+    select.addEventListener('focus', () => { if (!trigger.disabled) trigger.focus(); });
+    select.addEventListener('change', sync);
+    new MutationObserver(sync).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected', 'label'] });
+    sync();
+    if (document.activeElement === select && !trigger.disabled) trigger.focus();
+  }
+  function scan(node) {
+    if (node.nodeType !== 1) return;
+    if (node.matches(selectSelector)) enhanceSelect(node);
+    node.querySelectorAll(selectSelector).forEach(enhanceSelect);
+  }
+  scan(document.body);
+  new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(scan))).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('click', event => {
+    document.querySelectorAll('.obi-compact-select.open').forEach(wrap => {
+      if (!wrap.contains(event.target)) wrap.querySelector('.obi-compact-select-trigger')?.click();
+    });
+    document.querySelectorAll('.widget-table-settings[open]').forEach(settings => {
+      if (!settings.contains(event.target)) settings.open = false;
+    });
+  });
+
+  const operatorInput = document.getElementById('opInputDeadline');
+  const operatorWrap = document.getElementById('opWrapDeadline');
+  if (operatorInput && operatorWrap) {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    function updatePlaceholderFade() {
+      if (!context || !operatorInput.clientWidth) { operatorWrap.dataset.placeholderClipped = 'false'; return; }
+      const style = getComputedStyle(operatorInput);
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const available = operatorInput.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      operatorWrap.dataset.placeholderClipped = String(context.measureText(operatorInput.placeholder).width > available + 1);
+    }
+    operatorInput.addEventListener('input', updatePlaceholderFade);
+    window.addEventListener('resize', updatePlaceholderFade);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updatePlaceholderFade).observe(operatorInput);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(updatePlaceholderFade);
+    updatePlaceholderFade();
+  }
+
+  const STATUS_KEY = 'o3_sed_show_person_status_v1';
+  function readStatusSettings() {
+    try { const data = JSON.parse(localStorage.getItem(STATUS_KEY) || '{}'); return data && typeof data === 'object' ? data : {}; }
+    catch { return {}; }
+  }
+  for (const [mode, prefix] of [['executors', 'ex'], ['registrars', 'rg']]) {
+    const toggle = document.getElementById(prefix + 'ShowStatuses');
+    const table = document.getElementById(prefix + 'Table');
+    const settings = document.getElementById(prefix + 'TableSettings');
+    if (!toggle || !table || !settings) continue;
+    function syncStatus() { const show = readStatusSettings()[mode] === true; toggle.checked = show; table.dataset.statusVisible = String(show); }
+    toggle.addEventListener('change', () => {
+      table.dataset.statusVisible = String(toggle.checked);
+      try { const data = readStatusSettings(); data[mode] = toggle.checked; localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch {}
+    });
+    settings.addEventListener('keydown', event => { if (event.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary')?.focus(); event.stopPropagation(); } });
+    window.addEventListener('storage', event => { if (event.key === STATUS_KEY || event.key === null) syncStatus(); });
+    syncStatus();
+  }
+})();
+
+}

@@ -29,10 +29,10 @@ test('assignment locks and snapshots recipient and ticket IDs before first await
  assert.equal(sent.length,1); assert.equal(sent[0].payload.operator.id,1);assert.equal(sent[0].payload.operator.fullName,'First');assert.deepEqual([...sent[0].payload.alertIds],[11]);
 });
 test('single notification uses only the clicked document even if the ticket ID is shared',()=>{
- const nodes={pushModalStatus:{},btnConfirmPushSend:{},pushModal:{classList:{add(){}}}};
+ const nodes={pushModalStatus:{},btnConfirmPushSend:{},pushModal:{classList:{add(){}}},pushStepOperators:{},pushStepReview:{},btnBackPushStep:{},btnNextPushStep:{},pushOperatorsHeading:{focus(){}},pushReviewHeading:{focus(){}}};
  const a={id:'a',ticket:{id:7}},b={id:'b',ticket:{id:7}},bad={id:'bad',ticket:{id:true}};
  const c=vm.createContext({filteredDeadlineDocs:[a,b,bad],PUSH_MODAL_STATE:{extraOperatorsByQueue:new Map()},
-  document:{getElementById:id=>nodes[id]},getQueueName:()=> 'A',renderPushModalTable(){},updatePushModalPreview(){},alert(){}});
+  document:{getElementById:id=>nodes[id],querySelectorAll:()=>[]},getQueueName:()=> 'A',renderPushModalTable(){},updatePushModalPreview(){},alert(){}});
  vm.runInContext(helper+part('function openPushModalForAlertIds(', 'function renderPushModalTable('),c);
  c.openPushModalForAlertIds([7],a); assert.deepEqual([...c.PUSH_MODAL_STATE.docs],[a]);
  c.openPushModalForAlertIds([7]); assert.deepEqual([...c.PUSH_MODAL_STATE.docs],[a,b]);
@@ -40,7 +40,7 @@ test('single notification uses only the clicked document even if the ticket ID i
 test('CRM labels are escaped in modal table and both operator dropdowns',()=>{
  const evil='<img src=x onerror=alert(1)>',els=new Map();
  const el=id=>{if(!els.has(id))els.set(id,{innerHTML:'',classList:{add(){}}});return els.get(id)};
- const c=vm.createContext({escapeHtml,document:{getElementById:el}, ASSIGN_STATE:{Deadline:{selectedOperator:null}},
+ const c=vm.createContext({escapeHtml,document:{getElementById:el}, focusPendingOperatorOption(){}, pendingOperatorNavigation:new WeakMap(), ASSIGN_STATE:{Deadline:{selectedOperator:null}},
   PUSH_MODAL_STATE:{queuesList:[{queueKey:'PushQ_1',queueName:evil,docs:[{type:evil}]}],extraOperatorsByQueue:new Map([['PushQ_1',new Map()]])},
   getDocType:d=>d.type,upnToTag:x=>'@'+x});
  vm.runInContext(part('function renderOperatorDropdownItems(', 'function openPushModalForAlertIds(')+part('function renderPushModalTable(', 'function buildQueueMessagesList('),c);

@@ -1,0 +1,405 @@
+/* Compact OBI controls: InputSelect 400 and Button 400. */
+body {
+  --preview-scroll-thumb: #a9bacb;
+  --preview-scroll-thumb-hover: #788da3;
+  --preview-segment-bg: #f1f3f6;
+  --preview-segment-active: #fff;
+}
+body[data-theme="dark"] {
+  --preview-scroll-thumb: #737d87;
+  --preview-scroll-thumb-hover: #9aa8b5;
+  --preview-segment-bg: #292e33;
+  --preview-segment-active: #3b4147;
+}
+.filters-grid { grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); gap: 5px; }
+.o3-filter-trigger, .o3-field.accent-date {
+  height: 32px; min-height: 32px; padding: 0 10px; border-radius: 10px;
+}
+.o3-filter-trigger { gap: 4px; }
+.o3-filter-copy { flex-direction: row; align-items: center; gap: 4px; overflow: hidden; }
+.o3-filter-trigger .o3-field-label { display: none; }
+.o3-filter-trigger.has-selection .o3-field-label {
+  display: block; flex: 0 1 auto; max-width: 42%; color: var(--o3-text-sec); font-size: 13px; font-weight: 400;
+}
+.o3-field-value { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 20px; }
+.o3-field-arrow {
+  width: 16px; height: 16px; border: 0; opacity: 1; transform: none;
+  background: url('obi-chevron-16.svg') center / 16px 16px no-repeat;
+}
+.o3-field.open .o3-field-arrow { transform: rotate(180deg); }
+.o3-field.loading-sk .o3-filter-trigger::after, .op-dd-loading::before {
+  width: 16px; height: 16px; border: 0; background: url('obi-loader-16.svg') center / 16px 16px no-repeat;
+}
+.filters-grid .accent-date {
+  flex-direction: row; align-items: center; justify-content: flex-start; gap: 4px; padding: 0 10px;
+}
+.filters-grid .accent-date > .o3-field-label { flex: 0 0 auto; font-size: 13px; white-space: nowrap; }
+.pv-calendar-field { gap: 2px; }
+.pv-calendar-field .o3-date-input, .pv-calendar-field .inline-due-date { font-size: 13px; }
+.pv-calendar-trigger { flex-basis: 22px; width: 22px; height: 24px; }
+.pv-calendar-field:has(.inline-due-date) { height: 32px; min-height: 32px; padding: 0 8px 0 10px; border-radius: 10px; }
+.pv-calendar-field .inline-due-date { width: 120px; }
+.pv-calendar .pv-calendar-selects select {
+  height: 32px; padding: 0 32px 0 10px; border-radius: 10px;
+  background-image: url('obi-chevron-16.svg'); background-position: right 10px center;
+}
+.o3-dd-search, .op-picker-input, .deadline-settings-content input[type="search"],
+.deadline-settings-content select, .deadline-aggregate-config-panel select {
+  min-height: 32px; height: 32px; border-radius: 10px; font-size: 14px;
+}
+.deadline-settings-content select, .deadline-aggregate-config-panel select { background-image: url('obi-chevron-16.svg'); }
+.deadline-tools .o3-field { flex-basis: 165px; }
+.btn {
+  min-height: 32px; padding: 0 12px !important; border-radius: 10px;
+  font-size: 14px !important; line-height: 20px;
+}
+.theme-btn { min-height: 32px; padding: 0 12px; border-radius: 10px; font-size: 14px; }
+.widget-switcher, .deadline-period, .deadline-aggregate-tabs {
+  min-height: 36px; gap: 2px; padding: 2px; border-radius: 12px; background: var(--preview-segment-bg);
+}
+.w-tab, .deadline-period button, .deadline-aggregate-tabs button {
+  min-height: 32px; padding: 0 10px; border-radius: 10px;
+  color: var(--o3-text); font-size: 13px; font-weight: 400;
+}
+.w-tab.active, .deadline-period button[aria-pressed="true"], .deadline-aggregate-tabs button[aria-pressed="true"] {
+  color: var(--o3-text); background: var(--preview-segment-active); box-shadow: 0 2px 3px rgba(0, 26, 52, .12);
+}
+.alert-pill, .grp-badge, .op-status-badge, .paired-metric, .badge-entity, .badge-status {
+  min-height: 20px; border-radius: 8px; padding: 2px 6px; font-size: 12px; line-height: 16px; font-weight: 600;
+}
+* { scrollbar-width: thin; scrollbar-color: var(--preview-scroll-thumb) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--preview-scroll-thumb); border: 2px solid transparent; background-clip: padding-box; border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background-color: var(--preview-scroll-thumb-hover); }
+*::-webkit-scrollbar-corner { background: transparent; }
+@media (max-width: 600px) {
+  .filters-grid { grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); }
+  .deadline-period button, .deadline-aggregate-tabs button { padding: 0 8px; }
+}
+.table-wrap th, .table-wrap td,
+#deadlineAggregateTable th, #deadlineAggregateTable td,
+#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { padding: 4px 8px; }
+.table-wrap thead th, #deadlineAggregateTable thead th,
+#listDeadline .deadline-details-table thead th { height: 36px; }
+.table-wrap tbody td, .table-wrap tr.group-row td, .table-wrap tr.doctype-row td,
+#deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
+#listDeadline .deadline-details-table tbody td { height: 40px; }
+.table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col) { height: 36px; }
+/* OBI's 24px icon button contains the 16px disclosure artwork. */
+.obi-row-disclosure, .obi-disclosure, #deadlineAggregateTable .deadline-aggregate-toggle {
+  display: inline-flex; flex: 0 0 24px; width: 24px; height: 24px;
+  align-items: center; justify-content: center; vertical-align: middle;
+  border: 0; border-radius: 8px; padding: 4px; background-color: transparent;
+  background-image: url('obi-disclosure-right.svg'); background-repeat: no-repeat; background-position: center;
+  background-size: 16px 16px; font-size: 0; cursor: pointer;
+}
+.obi-row-disclosure[aria-expanded="true"], .obi-disclosure[data-expanded="true"],
+#deadlineAggregateTable .deadline-aggregate-toggle[aria-expanded="true"] { background-image: url('obi-disclosure-down.svg'); }
+.obi-row-disclosure:hover, #deadlineAggregateTable .deadline-aggregate-toggle:hover { background-color: var(--o3-blue-light); }
+.obi-row-disclosure:focus-visible, #deadlineAggregateTable .deadline-aggregate-toggle:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
+.obi-disclosure { cursor: inherit; }
+.deadline-detail-group button { display: inline-flex; align-items: center; gap: 4px; }
+#deadlineAggregateTable .deadline-aggregate-toggle, #deadlineAggregateTable .deadline-aggregate-toggle-placeholder { flex-basis: 24px; width: 24px; }
+/* Denser table rows, keeping room for controls and multi-line headings. */
+.table-wrap th, .table-wrap td,
+#deadlineAggregateTable th, #deadlineAggregateTable td,
+#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { padding: 2px 6px; }
+.table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col),
+#deadlineAggregateTable thead th, #listDeadline .deadline-details-table thead th { height: 32px; }
+.table-wrap tbody td, .table-wrap tr.group-row td, .table-wrap tr.doctype-row td,
+#deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
+#listDeadline .deadline-details-table tbody td { height: 32px; }
+.deadline-detail-group button { padding-block: 0; }
+/* Grow with data; a user-set table height remains a maximum, not empty space. */
+.table-wrap { height: auto; min-height: 0; max-height: min(var(--table-height), 88vh); }
+.deadline-view-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.deadline-small-config {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 26px; padding: 2px 6px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--o3-blue); font: inherit; font-size: 13px;
+  line-height: 20px; cursor: pointer; white-space: nowrap; list-style: none;
+}
+.deadline-small-config:hover, .deadline-aggregate-config[open] > .deadline-small-config { background: var(--o3-blue-light); }
+.deadline-small-config:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
+.deadline-small-config::-webkit-details-marker { display: none; }
+/* Deadline details use a single table view and compact actions. */
+.deadline-view-toolbar { padding: 6px 8px 4px; }
+#widgetDeadlines .assign-toolbar { justify-content: flex-start; }
+#widgetDeadlines .assign-controls { flex: 0 1 520px; min-width: 0; }
+#widgetDeadlines .op-picker-wrap { flex: 1 1 260px; min-width: 160px; max-width: 300px; }
+#listDeadline .deadline-details-table th.deadline-column-actions,
+#listDeadline .deadline-details-table td.deadline-column-actions { width: 72px; min-width: 72px; }
+#listDeadline .deadline-column-actions .btn-single-assign,
+#listDeadline .deadline-column-actions .btn-single-push { width: 24px; height: 24px; border-radius: 8px; }
+@media (max-width: 600px) {
+  #widgetDeadlines .assign-controls { flex: 1 1 100%; }
+  #widgetDeadlines .op-picker-wrap { flex: 1 1 200px; max-width: none; }
+}
+/* Shared OBI dropdowns for table settings and quick expansion. */
+select.obi-select-source { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; opacity: 0; pointer-events: none; }
+.obi-compact-select { position: relative; display: inline-flex; min-width: 0; width: 100%; vertical-align: middle; }
+.obi-compact-select-trigger {
+  display: inline-flex; align-items: center; gap: 4px; width: 100%; height: 32px; min-width: 0; padding: 0 10px;
+  border: 1px solid var(--preview-input-border); border-radius: 10px; background: var(--o3-surface);
+  color: var(--o3-text); font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer;
+}
+.obi-compact-select-trigger:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
+.obi-compact-select-trigger:disabled { opacity: .55; cursor: not-allowed; }
+.obi-compact-select-value { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.obi-compact-select-chevron { flex: 0 0 16px; width: 16px; height: 16px; background: url('obi-chevron-16.svg') center no-repeat; }
+.obi-compact-select.open .obi-compact-select-chevron { transform: rotate(180deg); }
+.obi-compact-select-list {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 11000; display: flex; flex-direction: column;
+  min-width: 100%; max-height: 220px; overflow: auto; padding: 6px; border: 1px solid var(--preview-input-border);
+  border-radius: 10px; background: var(--o3-surface-elevated); box-shadow: var(--preview-menu-shadow);
+}
+.obi-compact-select-list[hidden] { display: none; }
+.obi-compact-select-option {
+  display: flex; align-items: center; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--o3-text); font: inherit; font-size: 14px; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.obi-compact-select-option:hover, .obi-compact-select-option:focus-visible { background: var(--o3-surface-hover); outline: none; }
+.obi-compact-select-option[aria-selected="true"]::after { content: '✓'; margin-left: auto; padding-left: 12px; color: var(--o3-blue); font-weight: 700; }
+.obi-compact-select-option:disabled { opacity: .5; cursor: not-allowed; }
+.deadline-expand-level { display: inline-flex; align-items: center; gap: 6px; color: var(--o3-text-sec); font-size: 12px; }
+.deadline-expand-level .obi-compact-select { width: 190px; }
+.table-wrap .tree-detail-control, .operator-line .tree-detail-control {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 8px; background: var(--o3-blue-light); color: var(--o3-blue);
+}
+.table-wrap .tree-detail-control:hover, .table-wrap .tree-detail-control[aria-expanded="true"] { background: var(--o3-brand); color: var(--o3-on-brand); }
+.table-wrap .tree-detail-control:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
+#exTable:not([data-status-visible="true"]) :is(.op-status-badge, .op-status-skeleton),
+#rgTable:not([data-status-visible="true"]) :is(.op-status-badge, .op-status-skeleton) { display: none; }
+.widget-table-settings { position: relative; display: inline-block; }
+.widget-table-settings > summary { display: inline; cursor: pointer; list-style: none; }
+.widget-table-settings > summary::-webkit-details-marker { display: none; }
+.widget-table-settings-menu {
+  position: absolute; z-index: 100; top: calc(100% + 6px); right: 0; min-width: 240px; padding: 12px;
+  border: 1px solid var(--preview-input-border); border-radius: 10px; background: var(--o3-surface-elevated); box-shadow: var(--preview-menu-shadow);
+}
+.widget-table-settings-menu label { display: flex; align-items: center; gap: 8px; color: var(--o3-text); font-size: 13px; white-space: nowrap; cursor: pointer; }
+/* OBI IslandDesktop: separate surfaces with compact content spacing. */
+#widgetDeadlines.deadline-panel { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.deadline-filter-island, #deadlineAggregate, .deadline-detail-island { background: var(--o3-surface); border: 0; border-radius: 24px; }
+.deadline-filter-island, #deadlineAggregate { margin-bottom: 8px; }
+.deadline-filter-island { padding: 2px 6px; }
+#deadlineAggregate { padding: 12px; }
+.deadline-detail-island { padding: 6px 8px 8px; }
+.deadline-detail-island .deadline-view-toolbar { padding: 2px 0 6px; }
+.deadline-detail-island .assign-toolbar { padding: 5px 0; }
+.deadline-aggregate-toolbar { align-items: center; gap: 6px; min-height: 32px; }
+.deadline-aggregate-toolbar > .deadline-aggregate-selection,
+.deadline-aggregate-toolbar .deadline-small-config,
+.deadline-aggregate-toolbar .deadline-expand-level { font-size: 13px; line-height: 20px; }
+.deadline-aggregate-config { align-self: center; }
+.deadline-aggregate-toolbar .deadline-small-config { min-height: 32px; }
+.deadline-expand-level { min-height: 32px; align-items: center; }
+#widgetDeadlines .assign-select-all { min-height: 32px; font-size: 13px; line-height: 20px; font-weight: 400; }
+#widgetDeadlines .assign-controls { align-items: center; }
+#widgetDeadlines .op-picker-input { background: var(--o3-bg); }
+#widgetDeadlines .op-picker-input:focus { background: var(--o3-surface); }
+/* Stronger disclosure glyphs: preserve OBI artwork and adapt its contrast to the theme. */
+.obi-row-disclosure, .obi-disclosure, #deadlineAggregateTable .deadline-aggregate-toggle { background-image: none; }
+.obi-row-disclosure::before, .obi-disclosure::before, #deadlineAggregateTable .deadline-aggregate-toggle::before {
+  content: ''; display: block; flex: 0 0 16px; width: 16px; height: 16px;
+  background: url('obi-disclosure-right.svg') center no-repeat, url('obi-disclosure-right.svg') center no-repeat;
+  filter: brightness(0);
+}
+.obi-row-disclosure[aria-expanded="true"]::before, .obi-disclosure[data-expanded="true"]::before,
+#deadlineAggregateTable .deadline-aggregate-toggle[aria-expanded="true"]::before {
+  background-image: url('obi-disclosure-down.svg'), url('obi-disclosure-down.svg');
+}
+body[data-theme="dark"] :is(.obi-row-disclosure, .obi-disclosure, #deadlineAggregateTable .deadline-aggregate-toggle)::before { filter: brightness(0) invert(1); }
+@media (forced-colors: active) {
+  :is(.obi-row-disclosure, .obi-disclosure, #deadlineAggregateTable .deadline-aggregate-toggle)::before {
+    content: '›'; background: none; filter: none; color: ButtonText; font: 20px/16px sans-serif; text-align: center;
+  }
+  :is(.obi-row-disclosure[aria-expanded="true"], .obi-disclosure[data-expanded="true"], #deadlineAggregateTable .deadline-aggregate-toggle[aria-expanded="true"])::before { content: '⌄'; }
+}
+/* Indent child rows by the compact disclosure-cell width; keep levels consistent. */
+.table-wrap tr.operator-row td.sticky-col { padding-left: 34px; }
+.table-wrap tr.detail-section.tree-depth-1 td.sticky-col { padding-left: 34px; }
+.table-wrap tr.detail-section.tree-depth-2 td.sticky-col { padding-left: 62px; }
+.table-wrap tr.doctype-row.tree-depth-2 td.sticky-col { padding-left: 82px; }
+.table-wrap tr.doctype-row.tree-depth-3 td.sticky-col { padding-left: 110px; }
+.table-wrap tr.doctype-row.tree-depth-4 td.sticky-col { padding-left: 138px; }
+body { --preview-detail-section: #f5f7fa; }
+body[data-theme="dark"] { --preview-detail-section: #252a2e; }
+.table-wrap tr.detail-section td, .table-wrap tr.detail-section td.sticky-col { background: var(--preview-detail-section); }
+.table-wrap tr.detail-section:hover td, .table-wrap tr.detail-section:hover td.sticky-col { background: var(--preview-table-hover); }
+.obi-row-disclosure[aria-expanded="true"], .obi-disclosure[data-expanded="true"],
+#deadlineAggregateTable .deadline-aggregate-toggle[aria-expanded="true"] { background-image: none; }
+/* Automatic table height follows all expanded rows; dragging sets a manual limit. */
+.table-wrap { max-height: none; }
+.manual-table-height .table-wrap { max-height: min(var(--table-height), 88vh); }
+/* Show a fade only when the placeholder really exceeds the input's content box. */
+#widgetDeadlines .op-picker-input, #widgetDeadlines .op-picker-input:focus { background: var(--o3-surface); }
+#opWrapDeadline[data-placeholder-clipped="true"]:has(#opInputDeadline:placeholder-shown)::after {
+  content: ''; position: absolute; top: 2px; bottom: 2px; right: 32px; width: 30px;
+  pointer-events: none; background: linear-gradient(to right, transparent, var(--o3-surface));
+}
+#widgetDeadlines .assign-select-all input[type="checkbox"] { width: 20px; height: 20px; flex-basis: 20px; border-radius: 6px; }
+.header-row .as-of-badge { height: 32px; min-height: 32px; padding: 0 10px; border-radius: 10px; font-size: 12px; line-height: 20px; }
+/* Match the quiet clickable counts used in the deadlines summary. */
+.table-wrap .cell-btn, .table-wrap .paired-metric.metric-document,
+.table-wrap .paired-metric.metric-request, .table-wrap tr.doctype-row .cell-btn:not(.paired-metric) {
+  background: transparent; color: var(--o3-blue); font-weight: 600; border-radius: 6px;
+}
+.table-wrap .paired-metric.zero, .table-wrap .paired-metric.loading { background: transparent; color: var(--o3-text-muted); }
+.table-wrap .cell-btn:is(:hover, :focus-visible),
+.table-wrap .cell-btn.metric-request:is(:hover, :focus-visible),
+.table-wrap tr.doctype-row .cell-btn:not(.paired-metric):is(:hover, :focus-visible) {
+  background: var(--o3-blue-light); color: var(--o3-blue); transform: none;
+}
+.table-wrap .cell-btn:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
+
+/* Grouping levels double as quick controls for the summary hierarchy. */
+.deadline-level-link { appearance: none; border: 0; padding: 2px 0; background: transparent; color: var(--o3-blue); font: inherit; cursor: pointer; }
+.deadline-level-link:hover { text-decoration: underline; }
+.deadline-level-link:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 2px; border-radius: 2px; }
+.deadline-level-link:disabled { color: var(--o3-text-muted); cursor: default; text-decoration: none; }
+/* Keep the hovered row strongest, while gently marking its ancestors. */
+#deadlineAggregateTable tbody tr.deadline-aggregate-ancestor > * { background: color-mix(in srgb, var(--o3-surface-hover) 55%, var(--o3-surface)); }
+
+/* Keep the longer section name on one line and the header actions aligned. */
+.widget-switcher { flex: 1 1 440px; max-width: 440px; min-width: 0; overflow-x: auto; }
+.widget-switcher .w-tab { flex: 1 0 auto; white-space: nowrap; }
+
+/* A shared hierarchy: tinted root groups and 20px steps with subtle guides. */
+#deadlineAggregateTable tbody tr.deadline-aggregate-depth-0:not(.deadline-aggregate-ancestor):not(:hover) > * {
+  background: var(--o3-group-bg);
+}
+#deadlineAggregateTable tbody tr.deadline-aggregate-depth-0 > * {
+  border-top: 1px solid var(--o3-border);
+  border-bottom: 1px solid var(--o3-border);
+}
+.table-wrap tr.operator-row td.sticky-col,
+.table-wrap tr.detail-section.tree-depth-1 td.sticky-col { padding-left: 26px; --tree-guide-width: 20px; }
+.table-wrap tr.detail-section.tree-depth-2 td.sticky-col,
+.table-wrap tr.doctype-row.tree-depth-2 td.sticky-col { padding-left: 46px; --tree-guide-width: 40px; }
+.table-wrap tr.doctype-row.tree-depth-3 td.sticky-col { padding-left: 66px; --tree-guide-width: 60px; }
+.table-wrap tr.doctype-row.tree-depth-4 td.sticky-col { padding-left: 86px; --tree-guide-width: 80px; }
+.table-wrap tr.operator-row td.sticky-col,
+.table-wrap tr.detail-section[class*="tree-depth-"] td.sticky-col,
+.table-wrap tr.doctype-row[class*="tree-depth-"] td.sticky-col {
+  background-image: repeating-linear-gradient(90deg, transparent 0 15px, var(--o3-border) 15px 16px, transparent 16px 20px);
+  background-size: var(--tree-guide-width) 100%;
+  background-position: left top;
+  background-repeat: no-repeat;
+}
+
+/* Keep document and request counts together on one line. */
+.table-wrap .paired-count-cell { min-width: 128px; }
+.table-wrap .paired-count-values { flex-wrap: nowrap; min-width: max-content; white-space: nowrap; }
+
+/* Allow all hierarchy controls to stay reachable in narrow first columns. */
+.table-wrap thead th.sticky-col { white-space: normal; line-height: 20px; }
+.widget-hierarchy-date { white-space: nowrap; }
+
+/* Use the same two-line metrics typography in both report headers. */
+#exTable thead th.report-metric-head, #rgTable thead th.report-metric-head {
+  font-size: 14px; font-weight: 400; line-height: 20px; vertical-align: middle;
+}
+#exTable thead th.report-metric-head small, #rgTable thead th.report-metric-head small {
+  display: block; font-size: 12px; font-weight: 400; line-height: 16px;
+}
+
+/* Give action labels room to grow when a selection count is shown. */
+#widgetDeadlines .assign-controls { flex: 0 1 620px; min-width: 0; flex-wrap: nowrap; }
+#widgetDeadlines .assign-controls > .btn { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 600px) {
+  #widgetDeadlines .assign-controls { flex: 1 1 100%; }
+}
+@media (max-width: 480px) {
+  #widgetDeadlines .assign-controls { flex-wrap: wrap; }
+  #widgetDeadlines .op-picker-wrap { flex: 1 0 100%; max-width: none; }
+}
+
+/* Reminder preparation: sidebar with OBI's compact vertical step indicators. */
+#pushModal.push-drawer { justify-content: flex-end; align-items: stretch; padding: 0; }
+#pushModal .push-drawer-card { width: min(520px, 100vw); max-width: none; max-height: none; height: 100%; border: 0; border-radius: 16px 0 0 16px; }
+#pushModal .push-drawer-head { padding: 20px 20px 16px; background: var(--o3-surface); align-items: flex-start; gap: 12px; }
+#pushModal .modal-title { margin: 0; font-size: 18px; line-height: 24px; }
+#pushModal .push-drawer-head p { margin: 4px 0 0; color: var(--o3-text-sec); font-size: 12px; line-height: 16px; }
+#pushModal .push-drawer-head .btn { flex: 0 0 32px; width: 32px; padding: 0 !important; }
+#pushModal .push-stepper { margin: 0; padding: 16px 20px 12px; list-style: none; border-bottom: 1px solid var(--o3-border-light); }
+#pushModal .push-stepper li { position: relative; }
+#pushModal .push-stepper li:first-child { padding-bottom: 12px; }
+#pushModal .push-stepper li:first-child::after { content: ''; position: absolute; left: 11px; top: 26px; bottom: 2px; width: 1px; background: var(--o3-border); }
+#pushModal .push-stepper button { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--o3-text); text-align: left; cursor: pointer; font: inherit; }
+#pushModal .push-stepper button:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 3px; border-radius: 6px; }
+#pushModal .push-step-number { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 20px; width: 20px; height: 20px; margin: 2px; border-radius: 10px; background: var(--o3-border-light); color: var(--o3-text-sec); font-size: 12px; font-weight: 700; line-height: 16px; }
+#pushModal .push-stepper [aria-current="step"] .push-step-number { background: var(--o3-brand); color: var(--o3-on-brand); }
+#pushModal .push-step-copy { display: flex; flex-direction: column; min-width: 0; }
+#pushModal .push-step-title { font-size: 16px; line-height: 24px; }
+#pushModal .push-step-caption { color: var(--o3-text-sec); font-size: 12px; line-height: 16px; }
+#pushModal .push-drawer-body { min-height: 0; padding: 20px; }
+#pushModal .push-drawer-body h3 { margin: 0; font-size: 16px; line-height: 24px; color: var(--o3-text); }
+#pushModal .push-drawer-body h3:focus { outline: none; }
+#pushModal .push-help { margin: 4px 0 16px; color: var(--o3-text-sec); font-size: 13px; line-height: 20px; }
+#pushModal .push-queues { display: flex; flex-direction: column; gap: 12px; }
+#pushModal .push-queue { padding: 14px; border: 1px solid var(--o3-border-light); border-radius: 12px; }
+#pushModal .push-queue-name { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--o3-text); overflow-wrap: anywhere; }
+#pushModal .push-queue-meta { margin: 4px 0 12px; color: var(--o3-text-sec); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+#pushModal .push-queue-label { display: block; margin-bottom: 6px; color: var(--o3-text); font-size: 13px; line-height: 20px; }
+#pushModal .tag-chips-wrap:empty { display: none; }
+#pushModal .op-picker-wrap { min-width: 0; }
+#pushModal .op-picker-input { height: 32px; min-height: 32px; padding: 0 10px; font-size: 14px; }
+#pushModal .push-preview-box { max-height: none; overflow: visible; font-size: 12px; line-height: 18px; word-break: break-word; }
+#pushModal .push-drawer-foot { flex-direction: column; align-items: stretch; padding: 12px 20px 20px; background: var(--o3-surface); }
+#pushModalStatus { color: var(--o3-text-sec); font-size: 12px; line-height: 16px; }
+#pushModalStatus:empty { display: none; }
+#pushModal .push-footer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 480px) { #pushModal .push-drawer-card { border-radius: 0; } }
+
+/* Place report table settings beside the title, like the documents table. */
+.widget-table-toolbar { padding: 2px 6px 6px; justify-content: flex-start; }
+.widget-table-toolbar .deadline-view-title { flex-wrap: wrap; }
+.widget-table-toolbar .widget-table-settings > summary.deadline-small-config { display: inline-flex; }
+.widget-table-toolbar .widget-table-settings-menu { left: 0; right: auto; }
+.widget-table-toolbar .widget-table-settings[open] > summary { background: var(--o3-blue-light); }
+
+/* Expandable table headers remain keyboard accessible. */
+.table-wrap .report-header-control { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: center; cursor: pointer; }
+.table-wrap .report-header-control:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: 3px; border-radius: 4px; }
+
+/* Align section titles and their settings controls across all tabs. */
+.deadline-view-title { align-items: center; font-size: 13px; line-height: 20px; }
+.deadline-view-title > strong { font-size: 13px; line-height: 20px; }
+.widget-table-toolbar .widget-table-settings,
+.deadline-aggregate-config { display: flex; align-items: center; }
+.deadline-aggregate-toolbar > .deadline-aggregate-selection { display: inline-flex; align-items: center; flex-wrap: wrap; column-gap: 4px; }
+#deadlineAggregateGroupingLabel { display: inline-flex; align-items: center; flex-wrap: wrap; }
+
+/* Smooth menu entrances while keeping all controls immediately interactive. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes preview-menu-enter {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .o3-field.open .o3-dropdown,
+  .op-picker-dd.open,
+  .obi-compact-select.open .obi-compact-select-list:not([hidden]),
+  .widget-table-settings[open] .widget-table-settings-menu,
+  .deadline-detail-value[open] .deadline-detail-popover,
+  .pv-calendar { animation: preview-menu-enter 160ms cubic-bezier(.2, 0, 0, 1); }
+  .o3-field-arrow, .obi-compact-select-chevron { transition: transform 160ms cubic-bezier(.2, 0, 0, 1); }
+}
+
+/* Keep group names and actions on the same line at narrow widths. */
+.table-wrap .group-line { display: flex; align-items: center; gap: 3px; width: 100%; min-width: 0; white-space: nowrap; }
+.table-wrap .group-line > .obi-row-disclosure, .table-wrap .group-line > .grp-badge, .table-wrap .group-line > .tree-detail-controls { flex: 0 0 auto; }
+.table-wrap .group-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-wrap .group-line .grp-badge { margin-left: 2px; }
+.table-wrap .group-line .tree-detail-controls { float: none; margin-left: 4px; }
+.op-picker-dd button.op-dd-option { width: 100%; text-align: left; font-family: inherit; background: transparent; }
+.op-picker-dd button.op-dd-option:is(:hover, :focus-visible), .op-picker-dd button.op-dd-option.active { background: var(--o3-surface-hover); }
+.op-picker-dd button.op-dd-option:focus-visible { outline: 2px solid var(--o3-blue); outline-offset: -2px; }
+
+/* Use the same OBI chevrons, bright enough against dark controls. */
+body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
+  background-image: url('obi-chevron-16.svg'), url('obi-chevron-16.svg');
+  filter: brightness(0) invert(1);
+}

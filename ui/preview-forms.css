@@ -1,0 +1,134 @@
+/* Visual reference: InputSelect.svg. Controls keep their original elements and events. */
+@font-face {
+  font-family: 'Preview Inter';
+  src: url('fonts/Inter-Regular.woff') format('woff');
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'Preview Inter';
+  src: url('fonts/Inter-Bold.woff') format('woff');
+  font-style: normal; font-weight: 700; font-display: swap;
+}
+
+body {
+  font-family: 'Preview Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  --preview-input-border: rgba(204, 214, 228, .6);
+}
+body[data-theme="dark"] { --preview-input-border: var(--o3-border); }
+
+button, input, select, textarea { font-family: inherit; }
+.filters-grid { grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr)); gap: 6px; }
+.o3-filter-trigger, .o3-field.accent-date {
+  height: 44px; min-height: 44px; padding: 5px 12px;
+  border: 1px solid var(--preview-input-border); border-radius: 12px;
+  background: var(--o3-surface); color: var(--o3-text); box-shadow: none;
+  font-size: 14px; font-weight: 400; line-height: 1.2;
+}
+.o3-filter-trigger { gap: 8px; }
+.o3-filter-trigger:hover, .o3-filter-trigger[aria-expanded="true"] {
+  background: var(--o3-surface); border-color: var(--o3-blue);
+}
+.o3-filter-trigger.has-selection { background: var(--o3-surface); color: var(--o3-text); }
+.o3-filter-trigger.has-selection .o3-field-label { color: var(--o3-blue); font-weight: 700; }
+.o3-filter-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 1px; }
+.o3-field-label { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--o3-text-sec); font-size: 11px; font-weight: 400; line-height: 1.2; }
+.o3-field-value { display: block; font-size: 13px; font-weight: 400; line-height: 1.25; }
+.o3-field-arrow { width: 8px; height: 8px; border-width: 0 2px 2px 0; opacity: .7; }
+.filters-grid .accent-date { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 1px; padding: 3px 12px; }
+.o3-date-input { min-width: 0; font-size: 13px; font-weight: 400; line-height: 1.25; }
+.inline-due-date, .deadline-tools .inline-due-date { height: 44px; min-height: 44px; min-width: 150px; padding: 0 12px; border: 1px solid var(--preview-input-border); border-radius: 12px; background: var(--o3-surface); color: var(--o3-text); font-size: 13px; font-weight: 400; }
+.deadline-tools .o3-field { flex-basis: 158px; }
+.o3-dropdown { padding: 6px; border-radius: 12px; }
+.o3-dd-search-wrap { padding: 2px 2px 8px; }
+.o3-dd-search, .op-picker-input, .deadline-settings-content input[type="search"],
+.deadline-settings-content select, .deadline-aggregate-config-panel select {
+  min-height: 44px; border: 1px solid var(--preview-input-border); border-radius: 12px;
+  padding: 0 12px; background-color: var(--o3-surface); color: var(--o3-text);
+  font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1.3;
+}
+.op-picker-input { padding-right: 32px; }
+.o3-dd-item { min-height: 36px; border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.o3-dd-item-text { min-width: 0; }
+.deadline-settings-content select, .deadline-aggregate-config-panel select {
+  appearance: none; padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23758294' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+}
+.o3-filter-trigger:focus-visible, .o3-dd-search:focus-visible, .op-picker-input:focus-visible,
+.deadline-settings-content :is(input, select):focus-visible, .deadline-aggregate-config-panel select:focus-visible,
+.inline-due-date:focus-visible, .accent-date:focus-within { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
+.o3-dd-search:focus, .op-picker-input:focus, .deadline-settings-content :is(input, select):focus,
+.deadline-aggregate-config-panel select:focus { border-color: var(--o3-blue); background-color: var(--o3-surface); }
+.o3-dd-search:disabled, .op-picker-input:disabled, .deadline-settings-content :is(input, select):disabled,
+.deadline-aggregate-config-panel select:disabled { opacity: .55; cursor: not-allowed; }
+.o3-dd-search::placeholder, .op-picker-input::placeholder { color: var(--o3-text-muted); opacity: 1; }
+@media (max-width: 600px) {
+  .filters-grid { grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
+  .deadline-tools .o3-field { max-width: none; }
+}
+
+/* Fields, menus and actions follow the supplied Ozon components. */
+body {
+  --preview-input-border: #dce5ef;
+  --preview-menu-shadow: 0 8px 26px rgba(0, 26, 52, .16), 0 2px 6px rgba(0, 26, 52, .08);
+}
+body[data-theme="dark"] {
+  --preview-input-border: #484d52;
+  --preview-menu-shadow: 0 10px 28px rgba(0, 0, 0, .45);
+}
+.o3-filter-trigger, .o3-field.accent-date, .inline-due-date,
+.o3-dd-search, .op-picker-input, .deadline-settings-content :is(input[type="search"], select),
+.deadline-aggregate-config-panel select { border-color: var(--preview-input-border); box-shadow: none; }
+.o3-field-label { font-size: 11px; line-height: 1.2; }
+.o3-field-value, .o3-date-input, .inline-due-date,
+.o3-dd-search, .op-picker-input, .deadline-settings-content :is(input[type="search"], select),
+.deadline-aggregate-config-panel select { font-size: 14px; line-height: 1.2; }
+.o3-filter-trigger:disabled { opacity: 1; cursor: wait; }
+.o3-field.loading-sk .o3-field-arrow { display: none; }
+.o3-field.loading-sk .o3-filter-trigger::after, .op-dd-loading::before {
+  content: ""; flex: none; display: inline-block; width: 18px; height: 18px;
+  border: 2px solid var(--o3-blue); border-right-color: transparent; border-radius: 50%;
+  animation: preview-spin .8s linear infinite;
+}
+.o3-field.loading-sk .o3-field-value { color: var(--o3-text-muted); }
+@keyframes preview-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .o3-field.loading-sk .o3-filter-trigger::after, .op-dd-loading::before { animation-duration: 2.4s; }
+}
+.o3-dropdown, .op-picker-dd {
+  background: var(--o3-surface-elevated); border: 1px solid var(--preview-input-border);
+  border-radius: 12px; box-shadow: var(--preview-menu-shadow);
+}
+.o3-dropdown { width: max-content; min-width: 100%; max-width: min(320px, calc(100vw - 24px)); padding: 6px; }
+.o3-dd-search-wrap { padding: 2px 2px 8px; border-bottom: 0; }
+.o3-dd-list { max-height: 264px; }
+.o3-dd-item { min-height: 44px; padding: 9px 10px; font-size: 14px; font-weight: 400; }
+.o3-dd-item.selected { color: var(--o3-text); background: transparent; font-weight: 400; }
+.o3-dd-item:hover, .o3-dd-item.selected:hover, .o3-dd-item:focus-visible { background: var(--o3-surface-hover); }
+.o3-dd-item .o3-dd-check { color: var(--o3-blue); }
+.op-picker-dd { padding: 6px; }
+.op-dd-option { min-height: 44px; padding: 8px 10px; border: 0; border-radius: 8px; font-size: 14px; }
+.op-dd-upn, .op-dd-empty { font-size: 12px; }
+.op-dd-loading { display: flex; align-items: center; gap: 8px; text-align: left; }
+.btn {
+  min-height: 44px; padding: 0 14px !important; border-radius: 12px;
+  font-size: 13px !important; font-weight: 600; line-height: 1.2;
+}
+.btn-ghost { background: var(--o3-surface); border-color: var(--preview-input-border); }
+.theme-btn { min-height: 44px; padding: 0 14px; border-color: var(--preview-input-border); border-radius: 12px; font-size: 13px; }
+.widget-switcher { min-height: 44px; border-radius: 12px; }
+.w-tab { min-height: 38px; border-radius: 10px; font-size: 13px; }
+.deadline-period, .deadline-aggregate-tabs { border-radius: 12px; padding: 3px; }
+.deadline-period button, .deadline-aggregate-tabs button { min-height: 38px; padding: 0 12px; border-radius: 9px; font-size: 13px; }
+.card, .deadline-panel { border-color: var(--preview-input-border); border-radius: 12px; box-shadow: none; }
+.table-wrap table, #deadlineAggregateTable, .deadline-detail-table { font-size: 12.5px; }
+.table-wrap thead th { font-size: 12px; }
+.doc-card, .doc-meta { font-size: 12.5px; line-height: 1.45; }
+@media (max-width: 600px) {
+  .o3-dropdown { max-width: calc(100vw - 24px); }
+  .deadline-period button, .deadline-aggregate-tabs button { padding: 0 8px; }
+}
+.o3-dd-empty { padding: 10px; color: var(--o3-text-sec); font-size: 13px; }
+.o3-dropdown { max-height: calc(100vh - 24px); }
+.o3-dd-list { max-height: min(264px, calc(100vh - 100px)); }

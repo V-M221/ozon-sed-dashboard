@@ -317,6 +317,8 @@
     .deadline-aggregate-config-actions { display: flex; flex-wrap: wrap; gap: 6px; }
     #deadlineAggregateTable .deadline-aggregate-child > :first-child { padding-left: 26px; }
     #deadlineAggregateTable .deadline-aggregate-total > * { font-weight: 700; background: var(--o3-surface-hover); }
+    #deadlineAggregateTable tbody tr:not(.deadline-aggregate-total):hover > * { background: var(--o3-surface-hover); }
+    #deadlineAggregateTable tbody tr.deadline-aggregate-total:hover > * { background: var(--o3-blue-light); }
     #deadlineAggregateTable .deadline-aggregate-toggle { border: 0; background: transparent; color: var(--o3-text); cursor: pointer; font: inherit; padding: 3px; }
     #deadlineAggregateTable button[data-aggregate-kind="row"] { display: inline-block; vertical-align: middle; }
     #deadlineAggregateTable .deadline-aggregate-node { display:flex; align-items:stretch; min-width:0; max-width:100%; }

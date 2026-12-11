@@ -23,12 +23,12 @@
   }
 
   const MOCK_OPERATORS = [
-    { id: 101, fullName: 'Смирнова Елена Викторовна', upn: 'esmirnova@ozon.bank', groupName: 'Группа Входящей Корреспонденции', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 42 * 60000).toISOString() },
-    { id: 102, fullName: 'Кузнецов Алексей Игоревич', upn: 'akuznetsov@ozon.bank', groupName: 'Группа Входящей Корреспонденции', currentStatus: 'POSTPROCESSING', statusSetAt: new Date(Date.now() - 14 * 60000).toISOString() },
-    { id: 103, fullName: 'Попова Мария Сергеевна', upn: 'mpopova@ozon.bank', groupName: 'Группа Запросов Госорганов', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 95 * 60000).toISOString() },
-    { id: 104, fullName: 'Соколов Дмитрий Андреевич', upn: 'dsokolov@ozon.bank', groupName: 'Группа Запросов Госорганов', currentStatus: 'BREAK', statusSetAt: new Date(Date.now() - 8 * 60000).toISOString() },
-    { id: 105, fullName: 'Морозова Анна Павловна', upn: 'amorozova@ozon.bank', groupName: 'Группа Договорного Сопровождения', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 125 * 60000).toISOString() },
-    { id: 106, fullName: 'Волков Максим Олегович', upn: 'mvolkov@ozon.bank', groupName: 'Группа Регистрации СЭД', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 60 * 60000).toISOString() }
+    { id: 101, fullName: 'Тестовый сотрудник 1', upn: 'operator1@example.invalid', groupName: 'Группа Входящей Корреспонденции', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 42 * 60000).toISOString() },
+    { id: 102, fullName: 'Тестовый сотрудник 2', upn: 'operator2@example.invalid', groupName: 'Группа Входящей Корреспонденции', currentStatus: 'POSTPROCESSING', statusSetAt: new Date(Date.now() - 14 * 60000).toISOString() },
+    { id: 103, fullName: 'Тестовый сотрудник 3', upn: 'operator3@example.invalid', groupName: 'Группа Запросов Госорганов', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 95 * 60000).toISOString() },
+    { id: 104, fullName: 'Тестовый сотрудник 4', upn: 'operator4@example.invalid', groupName: 'Группа Запросов Госорганов', currentStatus: 'BREAK', statusSetAt: new Date(Date.now() - 8 * 60000).toISOString() },
+    { id: 105, fullName: 'Тестовый сотрудник 5', upn: 'operator5@example.invalid', groupName: 'Группа Договорного Сопровождения', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 125 * 60000).toISOString() },
+    { id: 106, fullName: 'Тестовый сотрудник 6', upn: 'operator6@example.invalid', groupName: 'Группа Регистрации СЭД', currentStatus: 'ONLINE', statusSetAt: new Date(Date.now() - 60 * 60000).toISOString() }
   ];
 
   const DOC_TYPES = [
@@ -268,7 +268,7 @@
 
   window.chrome = {
     runtime: {
-      getManifest: () => ({ version: '3.1.22', name: 'Ozon Банк · СЭД Онлайн-Дашборд' }),
+      getManifest: () => ({ version: '3.1.23', name: 'Ozon Банк · СЭД Онлайн-Дашборд' }),
       getURL: (path) => path,
       reload: () => window.location.reload(),
       onMessage: {
@@ -279,7 +279,7 @@
       sendMessage: async () => ({ ok: true })
     },
     cookies: {
-      get: async () => ({ name: 'MMCSRF', value: 'preview-mock-csrf-token' })
+      get: async () => ({ name: 'MMCSRF', value: 'demo' })
     },
     tabs: {
       query: async () => [{ id: 1, url: 'https://crm.bank.ozon.ru/sed' }],

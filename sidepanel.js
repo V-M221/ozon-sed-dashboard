@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.22';
+const PANEL_BUILD_VERSION = '3.1.23';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -43,23 +43,30 @@ let loadedDueIncomplete = false;
 let loadedOverdueIncomplete = false;
 let deadlineAggregateGrouping = 'type';
 let deadlineAggregateSecondGrouping = '';
+let deadlineAggregateThirdGrouping = '';
 const deadlineAggregateCollapsed = new Set();
 let deadlineAggregateSelection = null;
 let deadlineAggregateDatePage = 0;
 const DEADLINE_AGGREGATE_STORAGE_KEY = 'deadlineAggregateGroupingV1';
-function readDeadlineAggregateGrouping() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(DEADLINE_AGGREGATE_STORAGE_KEY) || 'null');
-    if (saved && ['type', 'queue'].includes(saved.first) &&
-        (saved.second === '' || (['type', 'queue'].includes(saved.second) && saved.second !== saved.first))) return saved;
-  } catch (_) { return null; /* Storage can be unavailable. */ }
-  return { first: 'type', second: '' };
+const DEADLINE_AGGREGATE_FIELDS = ['type', 'queue', 'origin'];
+function normalizeDeadlineAggregateGrouping(saved) {
+  if (!saved || typeof saved !== 'object') return { first: 'type', second: '', third: '' };
+  const values = [saved.first, saved.second || '', saved.third || ''];
+  if (values.some(value => value && !DEADLINE_AGGREGATE_FIELDS.includes(value))) return { first: 'type', second: '', third: '' };
+  const levels = values.filter(Boolean);
+  if (new Set(levels).size !== levels.length) return { first: 'type', second: '', third: '' };
+  return { first: levels[0] || '', second: levels[1] || '', third: levels[2] || '' };
 }
-const initialDeadlineAggregateGrouping = readDeadlineAggregateGrouping() || { first: 'type', second: '' };
+function readDeadlineAggregateGrouping() {
+  try { return normalizeDeadlineAggregateGrouping(JSON.parse(localStorage.getItem(DEADLINE_AGGREGATE_STORAGE_KEY) || 'null')); }
+  catch (_) { return null; }
+}
+const initialDeadlineAggregateGrouping = readDeadlineAggregateGrouping() || { first: 'type', second: '', third: '' };
 deadlineAggregateGrouping = initialDeadlineAggregateGrouping.first;
 deadlineAggregateSecondGrouping = initialDeadlineAggregateGrouping.second;
+deadlineAggregateThirdGrouping = initialDeadlineAggregateGrouping.third;
 function saveDeadlineAggregateGrouping() {
-  try { localStorage.setItem(DEADLINE_AGGREGATE_STORAGE_KEY, JSON.stringify({ first: deadlineAggregateGrouping, second: deadlineAggregateSecondGrouping })); }
+  try { localStorage.setItem(DEADLINE_AGGREGATE_STORAGE_KEY, JSON.stringify({ first: deadlineAggregateGrouping, second: deadlineAggregateSecondGrouping, third: deadlineAggregateThirdGrouping })); }
   catch (_) { /* Storage can be unavailable in private or restricted profiles. */ }
 }
 const DEADLINE_DATE_PAGE_SIZE = 14;
@@ -1010,18 +1017,18 @@ function formatDeadlineDateTime(value) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString('ru-RU', {
-    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  }).replace(',', '');
+  return date.toLocaleDateString('ru-RU', {
+    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric'
+  });
 }
 
 // An empty key denotes missing data; literal placeholder names retain their own identity.
 function deadlineGroup(doc, grouping = deadlineAggregateGrouping) {
-  const raw = grouping === 'type' ? doc.documentTypeName : doc.ticket?.queue?.name;
+  const raw = grouping === 'type' ? doc.documentTypeName : grouping === 'origin' ? getOrigin(doc) : doc.ticket?.queue?.name;
   return String(raw ?? '').trim();
 }
 function deadlineAggregateGroupLabel(kind, value) {
+  if (kind === 'origin') return formatOriginRu(value);
   const missingLabel = kind === 'type' ? 'Не указан' : 'Без очереди';
   if (!value) return missingLabel;
   return value === missingLabel ? value + ' (название)' : value;
@@ -1040,22 +1047,19 @@ function deadlineMatchesSelection(doc, selection) {
 }
 function deadlinePathKey(path) { return JSON.stringify(path); }
 function deadlinePathEqual(a, b) { return deadlinePathKey(a || []) === deadlinePathKey(b || []); }
-function buildDeadlineAggregate(docs, first, second) {
-  const roots = new Map(), dateTotals = new Map();
+function buildDeadlineAggregate(docs, first, second, third = '') {
+  const levels = [first, second, third].filter(Boolean), roots = new Map(), dateTotals = new Map();
   for (const doc of docs) {
     const day = deadlineDay(doc.deadline);
     dateTotals.set(day, (dateTotals.get(day) || 0) + 1);
-    const key = deadlineGroup(doc, first);
-    if (!roots.has(key)) roots.set(key, { value: key, counts: new Map(), total: 0, children: new Map() });
-    const root = roots.get(key);
-    root.total++;
-    root.counts.set(day, (root.counts.get(day) || 0) + 1);
-    if (second) {
-      const childKey = deadlineGroup(doc, second);
-      if (!root.children.has(childKey)) root.children.set(childKey, { value: childKey, counts: new Map(), total: 0 });
-      const child = root.children.get(childKey);
-      child.total++;
-      child.counts.set(day, (child.counts.get(day) || 0) + 1);
+    let children = roots;
+    for (const kind of levels) {
+      const key = deadlineGroup(doc, kind);
+      if (!children.has(key)) children.set(key, { value: key, counts: new Map(), total: 0, children: new Map() });
+      const item = children.get(key);
+      item.total++;
+      item.counts.set(day, (item.counts.get(day) || 0) + 1);
+      children = item.children;
     }
   }
   const dates = Array.from(dateTotals.keys()).sort((a, b) => {
@@ -1063,10 +1067,11 @@ function buildDeadlineAggregate(docs, first, second) {
     if (b === NO_DEADLINE) return -1;
     return a.localeCompare(b);
   });
-  const compareLabels = kind => (a, b) => deadlineAggregateGroupLabel(kind, a.value).localeCompare(deadlineAggregateGroupLabel(kind, b.value), 'ru');
-  const rows = Array.from(roots.values()).sort(compareLabels(first));
-  for (const row of rows) row.children = Array.from(row.children.values()).sort(compareLabels(second));
-  return { rows, dates, dateTotals, total: docs.length };
+  function sortRows(map, depth) {
+    return Array.from(map.values()).sort((a, b) => deadlineAggregateGroupLabel(levels[depth], a.value).localeCompare(deadlineAggregateGroupLabel(levels[depth], b.value), 'ru'))
+      .map(row => ({ ...row, children: sortRows(row.children, depth + 1) }));
+  }
+  return { rows: sortRows(roots, 0), dates, dateTotals, total: docs.length };
 }
 function moscowDate(dayOffset = 0) {
   return moscowDayFormatter.format(Date.now() + dayOffset * 86400000);
@@ -1298,7 +1303,7 @@ function deadlineSortedDocs(docs, view) {
     if (field.kind === 'date') {
       const at = Date.parse(av), bt = Date.parse(bv);
       if (!Number.isFinite(at) || !Number.isFinite(bt)) return Number.isFinite(at) === Number.isFinite(bt) ? stableTie(a, b) : (Number.isFinite(at) ? -1 : 1);
-      comparison = at - bt;
+      comparison = sort === 'deadline' ? deadlineDay(av).localeCompare(deadlineDay(bv)) : at - bt;
     } else if (field.kind === 'number') comparison = Number(av) - Number(bv);
     else comparison = deadlineFieldText(sort, a.doc).localeCompare(deadlineFieldText(sort, b.doc), 'ru', { sensitivity: 'base', numeric: true });
     return comparison ? factor * comparison : stableTie(a, b);
@@ -1380,7 +1385,16 @@ function renderDeadlineDetailsTable(docs, section) {
     return `<tr class="doc-card ${item.checked ? 'selected-doc' : ''}" data-card-alert-id="${item.id}"><td>${item.check}</td>${fields.map(key => `<td class="deadline-column-${key}">${key === 'document' ? deadlineDocLink(d) : key === 'actions' ? item.actions : deadlineFieldHtml(key, d)}</td>`).join('')}</tr>`;
   };
   const rows = deadlineGroupRows(sorted, deadlineViewSettings.table.groups, row);
-  return `<table class="deadline-details-table" aria-label="Список документов"><thead><tr><th scope="col">Выбор</th>${fields.map(key => `<th scope="col" class="deadline-column-${key}">${escapeHtml(DEADLINE_FIELDS[key].label)}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${1 + fields.length}">Документов не найдено.</td></tr>`}</tbody></table>`;
+  const sortFields = new Set(['deadline', 'type', 'queue', 'origin']);
+  const headers = fields.map(key => {
+    const label = escapeHtml(DEADLINE_FIELDS[key].label);
+    if (!sortFields.has(key)) return `<th scope="col" class="deadline-column-${key}">${label}</th>`;
+    const active = deadlineViewSettings.table.sort === key;
+    const direction = deadlineViewSettings.table.direction;
+    const next = active && direction === 'asc' ? 'убыванию' : 'возрастанию';
+    return `<th scope="col" class="deadline-column-${key}"${active ? ` aria-sort="${direction === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" class="deadline-sort-button" data-deadline-sort="${key}" aria-label="${label}: сортировать по ${next}">${label}<span aria-hidden="true">${active ? (direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span></button></th>`;
+  }).join('');
+  return `<table class="deadline-details-table" aria-label="Список документов"><thead><tr><th scope="col">Выбор</th>${headers}</tr></thead><tbody>${rows || `<tr><td colspan="${1 + fields.length}">Документов не найдено.</td></tr>`}</tbody></table>`;
 }
 function renderDeadlineCardsList(docs, section) {
   if (!docs || !docs.length) return '<div class="deadline-card-empty">Документов не найдено.</div>';
@@ -1423,6 +1437,18 @@ function initDeadlineViewControls() {
   widget.insertAdjacentHTML('beforeend', '<div id="deadlineSettingsHost"></div>');
   const host = document.getElementById('deadlineSettingsHost');
   widget.addEventListener('click', event => {
+    const sortButton = event.target.closest('[data-deadline-sort]');
+    if (sortButton && ['deadline', 'type', 'queue', 'origin'].includes(sortButton.dataset.deadlineSort) && !deadlineDraftSettings) {
+      const key = sortButton.dataset.deadlineSort;
+      deadlineViewSettings = readDeadlineSettings();
+      const table = deadlineViewSettings.table;
+      table.direction = table.sort === key && table.direction === 'asc' ? 'desc' : 'asc';
+      table.sort = key;
+      saveDeadlineSettings();
+      renderDeadlinePanel();
+      widget.querySelector(`[data-deadline-sort="${key}"]`)?.focus();
+      return;
+    }
     const view = event.target.closest('[data-deadline-view]');
     if (view) { deadlineViewSettings = readDeadlineSettings(); deadlineViewSettings.view = view.dataset.deadlineView; saveDeadlineSettings(); renderDeadlinePanel(); }
     if (event.target.closest('#deadlineSettingsOpen')) {
@@ -1511,13 +1537,23 @@ function renderDeadlineAggregate(docs, ready, message, incomplete) {
   const reset = document.getElementById('deadlineAggregateReset');
   const selectionLabel = document.getElementById('deadlineAggregateSelection');
   const selection = deadlineAggregateSelection;
-  const title = kind => kind === 'type' ? 'Тип документа' : 'Подразделение';
-  document.getElementById('deadlineGroupByType').setAttribute('aria-pressed', String(deadlineAggregateGrouping === 'type'));
-  document.getElementById('deadlineGroupByQueue').setAttribute('aria-pressed', String(deadlineAggregateGrouping === 'queue'));
-  document.getElementById('deadlineAggregateGroupingLabel').textContent = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping].filter(Boolean).map(title).join(' → ');
+  const title = kind => ({ type: 'Тип документа', queue: 'Подразделение', origin: 'Происхождение' })[kind] || '';
+  const levels = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping, deadlineAggregateThirdGrouping].filter(Boolean);
+  document.getElementById('deadlineGroupByType').setAttribute('aria-pressed', String(levels.length === 1 && levels[0] === 'type'));
+  document.getElementById('deadlineGroupByQueue').setAttribute('aria-pressed', String(levels.length === 1 && levels[0] === 'queue'));
+  document.getElementById('deadlineAggregateGroupingLabel').textContent = levels.map(title).join(' → ');
   reset.hidden = !selection;
+  const selectionPathLabel = (item, index, path) => {
+    const label = deadlineAggregateGroupLabel(item.kind, item.value);
+    if (item.kind !== 'origin') return label;
+    const siblings = new Set(docs.filter(doc => path.slice(0, index).every(parent => deadlineGroup(doc, parent.kind) === parent.value))
+      .map(doc => deadlineGroup(doc, 'origin')));
+    const sameLabels = [...siblings].filter(value => deadlineAggregateGroupLabel('origin', value) === label);
+    if (sameLabels.length < 2) return label;
+    return label + ' (' + (!item.value ? 'нет значения' : item.value === label ? 'значение CRM' : item.value) + ')';
+  };
   selectionLabel.textContent = selection
-    ? (selection.path || []).map(item => deadlineAggregateGroupLabel(item.kind, item.value)).join(' → ') + (selection.day ? ((selection.path || []).length ? ' · ' : '') + (selection.day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(selection.day)) : '')
+    ? (selection.path || []).map(selectionPathLabel).join(' → ') + (selection.day ? ((selection.path || []).length ? ' · ' : '') + (selection.day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(selection.day)) : '')
     : '';
 
   table.hidden = !ready || !docs.length;
@@ -1530,14 +1566,14 @@ function renderDeadlineAggregate(docs, ready, message, incomplete) {
     return;
   }
   status.textContent = incomplete ? 'Загружена только часть документов. Сводка и список могут быть неполными.' : '';
-  const aggregate = buildDeadlineAggregate(docs, deadlineAggregateGrouping, deadlineAggregateSecondGrouping);
+  const aggregate = buildDeadlineAggregate(docs, deadlineAggregateGrouping, deadlineAggregateSecondGrouping, deadlineAggregateThirdGrouping);
   const allDates = aggregate.dates;
   const pageCount = Math.ceil(allDates.length / DEADLINE_DATE_PAGE_SIZE);
   deadlineAggregateDatePage = Math.min(deadlineAggregateDatePage, pageCount - 1);
   const start = deadlineAggregateDatePage * DEADLINE_DATE_PAGE_SIZE;
   const visibleDates = allDates.slice(start, start + DEADLINE_DATE_PAGE_SIZE);
   const displayDate = day => day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(day);
-  const groupTitle = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping].filter(Boolean).map(title).join(' / ');
+  const groupTitle = levels.map(title).join(' / ') || 'Документы';
   thead.innerHTML = '<tr><th scope="col">' + escapeHtml(groupTitle) + '</th>' +
     visibleDates.map(day => '<th scope="col">' + displayDate(day) + '</th>').join('') + '<th scope="col">Всего за период</th></tr>';
   function metric(kind, path, day, value, label) {
@@ -1549,25 +1585,31 @@ function renderDeadlineAggregate(docs, ready, message, incomplete) {
       (day ? ' data-day="' + escapeHtml(day) + '"' : '') + ' aria-pressed="' + selected + '" aria-label="' +
       escapeHtml(label + ': ' + value) + '">' + value + '</button>';
   }
-  function row(item, path, child) {
-    const groupLabel = deadlineAggregateGroupLabel(path[path.length - 1].kind, item.value);
-    const label = escapeHtml(groupLabel);
-    const encoded = escapeHtml(encodeURIComponent(item.value));
-    const pathAttr = escapeHtml(encodeURIComponent(deadlinePathKey(path)));
-    const selected = !!selection && deadlinePathEqual(selection.path, path) && !selection.day;
-    const name = '<button type="button" data-aggregate-kind="row" data-key="' + encoded + '" data-path="' + pathAttr +
-      '" aria-pressed="' + selected + '">' + label + '</button>';
-    const hasChildren = !child && deadlineAggregateSecondGrouping && item.children.length;
-    const collapsed = deadlineAggregateCollapsed.has(deadlinePathKey(path));
-    const toggle = hasChildren ? '<button type="button" class="deadline-aggregate-toggle" data-aggregate-toggle="' + pathAttr +
-      '" aria-expanded="' + !collapsed + '" aria-label="' + (collapsed ? 'Развернуть ' : 'Свернуть ') + label + '">' + (collapsed ? '▸' : '▾') + '</button>' : '';
-    const cells = visibleDates.map(day => '<td>' + metric('cell', path, day, item.counts.get(day) || 0, groupLabel + ', ' + displayDate(day)) + '</td>').join('');
-    let html = '<tr' + (child ? ' class="deadline-aggregate-child"' : '') + '><th scope="row">' + toggle + name + '</th>' + cells +
-      '<td>' + metric('row-total', path, null, item.total, groupLabel + ', всего за период') + '</td></tr>';
-    if (hasChildren && !collapsed) for (const sub of item.children) html += row(sub, path.concat([{ kind: deadlineAggregateSecondGrouping, value: sub.value }]), true);
-    return html;
+  function rowsFor(items, depth, parentPath) {
+    const kind = levels[depth];
+    const counts = new Map();
+    for (const item of items) {
+      const label = deadlineAggregateGroupLabel(kind, item.value);
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    return items.map(item => {
+      const path = parentPath.concat([{ kind, value: item.value }]);
+      let groupLabel = deadlineAggregateGroupLabel(kind, item.value);
+      if (kind === 'origin' && counts.get(groupLabel) > 1) groupLabel += ' (' + (!item.value ? 'нет значения' : item.value === groupLabel ? 'значение CRM' : item.value) + ')';
+      const label = escapeHtml(groupLabel), encoded = escapeHtml(encodeURIComponent(item.value));
+      const pathAttr = escapeHtml(encodeURIComponent(deadlinePathKey(path)));
+      const selected = !!selection && deadlinePathEqual(selection.path, path) && !selection.day;
+      const name = '<button type="button" data-aggregate-kind="row" data-key="' + encoded + '" data-path="' + pathAttr + '" aria-pressed="' + selected + '" title="' + label + '" aria-label="' + escapeHtml(title(kind) + ': ' + groupLabel) + '">' + label + '</button>';
+      const hasChildren = item.children.length > 0, collapsed = deadlineAggregateCollapsed.has(deadlinePathKey(path));
+      const toggle = hasChildren ? '<button type="button" class="deadline-aggregate-toggle" data-aggregate-toggle="' + pathAttr + '" aria-expanded="' + !collapsed + '" aria-label="' + (collapsed ? 'Развернуть ' : 'Свернуть ') + escapeHtml(title(kind) + ': ' + groupLabel) + '">' + (collapsed ? '▸' : '▾') + '</button>' : '<span class="deadline-aggregate-toggle-placeholder" aria-hidden="true"></span>';
+      const cells = visibleDates.map(day => '<td>' + metric('cell', path, day, item.counts.get(day) || 0, groupLabel + ', ' + displayDate(day)) + '</td>').join('');
+      const guides = '<span class="deadline-aggregate-guide" aria-hidden="true"></span>'.repeat(depth);
+      let html = '<tr class="deadline-aggregate-depth-' + depth + '"><th scope="row"><div class="deadline-aggregate-node">' + guides + toggle + name + '</div></th>' + cells + '<td>' + metric('row-total', path, null, item.total, groupLabel + ', всего за период') + '</td></tr>';
+      if (hasChildren && !collapsed) html += rowsFor(item.children, depth + 1, path);
+      return html;
+    }).join('');
   }
-  let html = aggregate.rows.map(item => row(item, [{ kind: deadlineAggregateGrouping, value: item.value }], false)).join('');
+  let html = levels.length ? rowsFor(aggregate.rows, 0, []) : '';
   html += '<tr class="deadline-aggregate-total"><th scope="row">Всего</th>' + visibleDates.map(day => '<td>' + metric('date-total', [], day, aggregate.dateTotals.get(day), 'Всего за ' + displayDate(day)) + '</td>').join('') +
     '<td><button type="button" data-aggregate-kind="grand-total" data-key="" data-path="%5B%5D" aria-label="Все документы за период: ' + aggregate.total + '">' + aggregate.total + '</button></td></tr>';
   tbody.innerHTML = html;
@@ -1608,86 +1650,85 @@ function renderDeadlinePanel() {
 
 function bindDeadlineFilterControls() {
   const groupingConfig = document.getElementById('deadlineAggregateConfig');
-  const firstGrouping = document.getElementById('deadlineAggregateFirst');
-  const secondGrouping = document.getElementById('deadlineAggregateSecond');
+  const groupingList = document.getElementById('deadlineAggregateLevels');
+  const groupingAdd = document.getElementById('deadlineAggregateAdd');
   const conflictMessage = document.getElementById('deadlineAggregateConflict');
   const conflictReload = document.getElementById('deadlineAggregateReload');
   const applyButton = document.getElementById('deadlineAggregateApply');
-  let draftBase = null, draftConflict = false;
-  const currentGrouping = () => ({ first: deadlineAggregateGrouping, second: deadlineAggregateSecondGrouping });
-  const sameGrouping = (a, b) => a && b && a.first === b.first && a.second === b.second;
+  let draftBase = null, draftConflict = false, draftLevels = [];
+  const currentGrouping = () => ({ first: deadlineAggregateGrouping, second: deadlineAggregateSecondGrouping, third: deadlineAggregateThirdGrouping });
+  const sameGrouping = (a, b) => a && b && a.first === b.first && a.second === b.second && (a.third || '') === (b.third || '');
+  const titles = { type: 'Тип документа', queue: 'Подразделение', origin: 'Происхождение' };
   function setAppliedGrouping(grouping) {
+    grouping = normalizeDeadlineAggregateGrouping(grouping);
     if (sameGrouping(currentGrouping(), grouping)) return false;
     deadlineAggregateGrouping = grouping.first;
     deadlineAggregateSecondGrouping = grouping.second;
-    deadlineAggregateCollapsed.clear();
-    deadlineAggregateSelection = null;
-    deadlineAggregateDatePage = 0;
+    deadlineAggregateThirdGrouping = grouping.third;
+    deadlineAggregateCollapsed.clear(); deadlineAggregateSelection = null; deadlineAggregateDatePage = 0;
     return true;
   }
-  function showConflict() {
-    draftConflict = true;
-    conflictMessage.hidden = false;
-    conflictReload.hidden = false;
-    applyButton.disabled = true;
+  function showConflict() { draftConflict = true; conflictMessage.hidden = false; conflictReload.hidden = false; applyButton.disabled = true; }
+  function renderDraft(focusSelector = '') {
+    groupingList.innerHTML = draftLevels.map((key, index) => `<div class="deadline-settings-row"><span>${index + 1}. ${titles[key]}</span><span><button type="button" data-aggregate-move="${key}" data-direction="-1" aria-label="Переместить ${titles[key]} выше" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-aggregate-move="${key}" data-direction="1" aria-label="Переместить ${titles[key]} ниже" ${index === draftLevels.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-aggregate-remove="${key}" aria-label="Удалить ${titles[key]}">×</button></span></div>`).join('') || '<p>Группировка не выбрана.</p>';
+    groupingAdd.innerHTML = '<option value="">Выберите поле</option>' + DEADLINE_AGGREGATE_FIELDS.filter(key => !draftLevels.includes(key)).map(key => `<option value="${key}">${titles[key]}</option>`).join('');
+    groupingAdd.disabled = draftLevels.length === DEADLINE_AGGREGATE_FIELDS.length;
+    if (focusSelector) { const next = groupingList.querySelector(focusSelector); (next && !next.disabled ? next : !groupingAdd.disabled ? groupingAdd : !applyButton.disabled ? applyButton : document.getElementById('deadlineAggregateClose')).focus(); }
   }
   function loadDraft() {
-    draftBase = currentGrouping();
-    firstGrouping.value = draftBase.first;
-    secondGrouping.value = draftBase.second;
-    draftConflict = false;
-    conflictMessage.hidden = true;
-    conflictReload.hidden = true;
-    applyButton.disabled = false;
+    draftBase = currentGrouping(); draftLevels = [draftBase.first, draftBase.second, draftBase.third].filter(Boolean);
+    draftConflict = false; conflictMessage.hidden = true; conflictReload.hidden = true; applyButton.disabled = false;
+    renderDraft();
   }
   for (const [id, grouping] of [['deadlineGroupByType', 'type'], ['deadlineGroupByQueue', 'queue']]) {
     document.getElementById(id).addEventListener('click', () => {
       groupingConfig.open = false;
-      if (!setAppliedGrouping({ first: grouping, second: '' })) return;
-      saveDeadlineAggregateGrouping();
-      renderDeadlinePanel();
+      if (!setAppliedGrouping({ first: grouping, second: '', third: '' })) return;
+      saveDeadlineAggregateGrouping(); renderDeadlinePanel();
     });
   }
   groupingConfig.addEventListener('toggle', () => {
-    if (groupingConfig.open) {
-      const stored = readDeadlineAggregateGrouping();
-      if (stored && setAppliedGrouping(stored)) renderDeadlinePanel();
-      loadDraft();
+    if (groupingConfig.open) { const stored = readDeadlineAggregateGrouping(); if (stored && setAppliedGrouping(stored)) renderDeadlinePanel(); loadDraft(); applyButton.focus(); }
+  });
+  groupingList.addEventListener('click', event => {
+    const remove = event.target.closest('[data-aggregate-remove]');
+    const move = event.target.closest('[data-aggregate-move]');
+    if (remove) { draftLevels = draftLevels.filter(key => key !== remove.dataset.aggregateRemove); renderDraft(); groupingAdd.focus(); return; }
+    if (move) {
+      const key = move.dataset.aggregateMove, index = draftLevels.indexOf(key), next = index + Number(move.dataset.direction);
+      if (index >= 0 && next >= 0 && next < draftLevels.length) [draftLevels[index], draftLevels[next]] = [draftLevels[next], draftLevels[index]];
+      renderDraft(`[data-aggregate-move="${key}"][data-direction="${move.dataset.direction}"]`);
     }
   });
-  firstGrouping.addEventListener('change', () => {
-    if (secondGrouping.value === firstGrouping.value) secondGrouping.value = '';
-  });
-  secondGrouping.addEventListener('change', () => {
-    if (secondGrouping.value && secondGrouping.value === firstGrouping.value) firstGrouping.value = secondGrouping.value === 'type' ? 'queue' : 'type';
-  });
+  groupingAdd.addEventListener('change', () => { const key = groupingAdd.value; if (DEADLINE_AGGREGATE_FIELDS.includes(key) && !draftLevels.includes(key)) draftLevels.push(key); renderDraft(); if (groupingAdd.disabled) (groupingList.querySelector?.(`[data-aggregate-remove="${key}"]`) || applyButton).focus(); else groupingAdd.focus(); });
   applyButton.addEventListener('click', () => {
     const stored = readDeadlineAggregateGrouping();
-    if (stored && !sameGrouping(stored, draftBase)) {
-      if (setAppliedGrouping(stored)) renderDeadlinePanel();
-      showConflict();
-      return;
-    }
+    if (stored && !sameGrouping(stored, draftBase)) { if (setAppliedGrouping(stored)) renderDeadlinePanel(); showConflict(); return; }
     if (draftConflict) return;
-    if (setAppliedGrouping({ first: firstGrouping.value, second: secondGrouping.value })) saveDeadlineAggregateGrouping();
-    groupingConfig.open = false;
-    renderDeadlinePanel();
+    if (setAppliedGrouping({ first: draftLevels[0] || '', second: draftLevels[1] || '', third: draftLevels[2] || '' })) saveDeadlineAggregateGrouping();
+    groupingConfig.open = false; renderDeadlinePanel(); groupingConfig.querySelector?.('summary')?.focus();
   });
-  conflictReload.addEventListener('click', () => {
-    const stored = readDeadlineAggregateGrouping();
-    if (stored && setAppliedGrouping(stored)) renderDeadlinePanel();
-    loadDraft();
-    firstGrouping.focus();
-  });
+  conflictReload.addEventListener('click', () => { const stored = readDeadlineAggregateGrouping(); if (stored && setAppliedGrouping(stored)) renderDeadlinePanel(); loadDraft(); (groupingAdd.disabled ? applyButton : groupingAdd).focus(); });
   window.addEventListener('storage', event => {
     if (event.key !== DEADLINE_AGGREGATE_STORAGE_KEY && event.key !== null) return;
-    const stored = readDeadlineAggregateGrouping();
-    if (!stored) return;
+    const stored = readDeadlineAggregateGrouping(); if (!stored) return;
     if (groupingConfig.open && draftBase && !sameGrouping(stored, draftBase)) showConflict();
     if (setAppliedGrouping(stored)) renderDeadlinePanel();
   });
-  document.getElementById('deadlineAggregateCancel').addEventListener('click', () => { groupingConfig.open = false; });
-  document.getElementById('deadlineAggregateDefaults').addEventListener('click', () => { firstGrouping.value = 'type'; secondGrouping.value = ''; });
+  const closeAggregateSettings = () => { groupingConfig.open = false; groupingConfig.querySelector?.('summary')?.focus(); };
+  document.getElementById('deadlineAggregateCancel').addEventListener('click', closeAggregateSettings);
+  document.getElementById('deadlineAggregateClose').addEventListener('click', closeAggregateSettings);
+  groupingConfig.addEventListener('click', event => { if (groupingConfig.open && event.target === groupingConfig) closeAggregateSettings(); });
+  groupingConfig.addEventListener('keydown', event => {
+    if (!groupingConfig.open) return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeAggregateSettings(); return; }
+    if (event.key !== 'Tab') return;
+    const controls = [...groupingConfig.querySelectorAll('section button:not(:disabled), section select:not(:disabled)')].filter(el => !el.hidden);
+    if (!controls.length) return;
+    if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
+    else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
+  });
+  document.getElementById('deadlineAggregateDefaults').addEventListener('click', () => { draftLevels = ['type']; renderDraft(); groupingAdd.focus(); });
   document.getElementById('deadlineAggregateReset').addEventListener('click', () => {
     deadlineAggregateSelection = null;
     renderDeadlinePanel();
@@ -3214,7 +3255,7 @@ function renderDrawerList(q) {
         ${activeDrawerMode === 'registrars' ? `<div><strong>Результат:</strong> ${escapeHtml(getDocumentResult(d))}</div>` : ''}
         <div><strong>Регистратор:</strong> ${getCreatorLabel(d)} (${getCreatorGroup(d)})${creatorActions}</div>
         <div><strong>Исполнитель:</strong> ${formatOperatorHtml(d)}${operatorActions}</div>
-        <div><strong>Создан:</strong> ${formatDateTimeRu(d.createdAt)} · <strong>Посл. апдейт:</strong> ${formatDateTimeRu(d.updatedAt)} (${sinceUpdateDur || 'только что'}) · <strong>Дедлайн:</strong> ${formatDateTimeRu(d.deadline)}</div>
+        <div><strong>Создан:</strong> ${formatDateTimeRu(d.createdAt)} · <strong>Посл. апдейт:</strong> ${formatDateTimeRu(d.updatedAt)} (${sinceUpdateDur || 'только что'}) · <strong>Дедлайн:</strong> ${escapeHtml(formatDeadlineDateTime(d.deadline))}</div>
         ${corr.fullName ? `<div><strong>Корреспондент:</strong> ${corr.fullName}</div>` : ''}
         ${marksHtml ? `<div>${marksHtml}</div>` : ''}
       </div>

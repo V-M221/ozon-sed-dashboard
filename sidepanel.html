@@ -273,7 +273,7 @@
       margin: 4px 2px; color: var(--o3-text-sec); line-height: 1.4;
     }
     .deadline-aggregate-scroll {
-      overflow: auto; max-height: 260px; border: 1px solid var(--o3-border-light);
+      overflow-x: auto; overflow-y: hidden; border: 1px solid var(--o3-border-light);
       border-radius: 7px; scrollbar-width: thin;
     }
     #deadlineAggregateTable { width: max-content; min-width: 100%; font-size: 11.5px; }
@@ -305,12 +305,12 @@
     }
 
     .deadline-aggregate-config { position: relative; }
+    .deadline-aggregate-config[open] { z-index:10000; }
+    .deadline-aggregate-config[open]::before { content:''; position:fixed; inset:0; z-index:1; background:#0008; }
     .deadline-aggregate-config summary { cursor: pointer; list-style: none; }
     .deadline-aggregate-config summary::-webkit-details-marker { display: none; }
     .deadline-aggregate-config-panel {
-      position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); width: min(300px, 85vw);
-      padding: 12px; background: var(--o3-surface); border: 1px solid var(--o3-border);
-      border-radius: 8px; box-shadow: 0 6px 20px #0004; display: grid; gap: 8px;
+      position:fixed; z-index:2; right:0; top:0; width:min(440px, 100%); height:100%;
     }
     .deadline-aggregate-config-panel label { display: grid; gap: 4px; color: var(--o3-text); }
     .deadline-aggregate-config-panel select { width: 100%; padding: 5px; background: var(--o3-surface); color: var(--o3-text); border: 1px solid var(--o3-border); border-radius: 5px; }
@@ -319,6 +319,13 @@
     #deadlineAggregateTable .deadline-aggregate-total > * { font-weight: 700; background: var(--o3-surface-hover); }
     #deadlineAggregateTable .deadline-aggregate-toggle { border: 0; background: transparent; color: var(--o3-text); cursor: pointer; font: inherit; padding: 3px; }
     #deadlineAggregateTable button[data-aggregate-kind="row"] { display: inline-block; vertical-align: middle; }
+    #deadlineAggregateTable .deadline-aggregate-node { display:flex; align-items:stretch; min-width:0; max-width:100%; }
+    #deadlineAggregateTable .deadline-aggregate-guide { flex:0 0 20px; position:relative; }
+    #deadlineAggregateTable .deadline-aggregate-guide::after { content:''; position:absolute; left:10px; top:-3px; bottom:-3px; border-left:1px solid var(--o3-border); }
+    #deadlineAggregateTable .deadline-aggregate-toggle, #deadlineAggregateTable .deadline-aggregate-toggle-placeholder { flex:0 0 22px; width:22px; text-align:center; }
+    #deadlineAggregateTable .deadline-aggregate-node button[data-aggregate-kind="row"] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400; }
+    #deadlineAggregateTable .deadline-aggregate-depth-0 .deadline-aggregate-node button[data-aggregate-kind="row"] { font-weight:600; }
+    #deadlineAggregateTable .deadline-aggregate-node button:focus-visible { outline:2px solid var(--o3-brand); outline-offset:-2px; }
 
     .assign-toolbar {
       padding: 5px 8px; background: var(--o3-surface);
@@ -412,6 +419,14 @@
       position: sticky; top: 0; z-index: 1; white-space: nowrap;
       color: var(--o3-text-sec); background: var(--o3-surface-hover); font-weight: 600;
     }
+    #listDeadline .deadline-sort-button {
+      display: inline-flex; align-items: center; gap: 3px; max-width: 100%;
+      border: 0; padding: 0; background: transparent; color: inherit; font: inherit;
+      cursor: pointer; white-space: nowrap;
+    }
+    #listDeadline .deadline-sort-button:hover { color: var(--o3-blue); }
+    #listDeadline .deadline-sort-button:focus-visible { outline: 2px solid var(--o3-brand); outline-offset: 2px; }
+    #listDeadline th[aria-sort] .deadline-sort-button { color: var(--o3-blue); }
     #listDeadline .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
     #listDeadline .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
     #listDeadline .deadline-details-table td { min-width: 80px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -998,14 +1013,16 @@
           <span id="deadlineAggregateGroupingLabel" class="deadline-aggregate-selection"></span>
           <details id="deadlineAggregateConfig" class="deadline-aggregate-config">
             <summary class="btn btn-ghost">Настроить группировку</summary>
-            <div class="deadline-aggregate-config-panel" aria-label="Группировка сводки">
-              <strong>Порядок группировки</strong>
-              <label>Первый уровень<select id="deadlineAggregateFirst"><option value="type">Тип документа</option><option value="queue">Подразделение</option></select></label>
-              <label>Второй уровень<select id="deadlineAggregateSecond"><option value="">Без второго уровня</option><option value="type">Тип документа</option><option value="queue">Подразделение</option></select></label>
+            <section class="deadline-aggregate-config-panel deadline-detail-settings" role="dialog" aria-modal="true" aria-labelledby="deadlineAggregateTitle">
+              <div class="deadline-settings-head"><h2 id="deadlineAggregateTitle">Группировка сводки</h2><button type="button" id="deadlineAggregateClose" aria-label="Закрыть">×</button></div>
+              <div class="deadline-settings-content">
+              <p>Порядок определяет вложенность групп.</p>
+              <div id="deadlineAggregateLevels" class="deadline-settings-list"></div>
+              <label>Добавить группировку <select id="deadlineAggregateAdd"></select></label>
               <p id="deadlineAggregateConflict" role="status" hidden>Настройки изменились в другом окне. Загрузите их перед применением: текущие несохранённые изменения будут потеряны.</p>
               <button type="button" id="deadlineAggregateReload" class="btn btn-ghost" hidden>Загрузить настройки другого окна</button>
-              <div class="deadline-aggregate-config-actions"><button type="button" id="deadlineAggregateApply" class="btn btn-primary">Применить</button><button type="button" id="deadlineAggregateCancel" class="btn btn-ghost">Отмена</button><button type="button" id="deadlineAggregateDefaults" class="btn btn-ghost">Вернуть по умолчанию</button></div>
-            </div>
+              </div><div class="deadline-settings-foot"><button type="button" id="deadlineAggregateApply" class="btn btn-primary">Применить</button><button type="button" id="deadlineAggregateCancel" class="btn btn-ghost">Отмена</button><button type="button" id="deadlineAggregateDefaults" class="btn btn-ghost">Вернуть по умолчанию</button></div>
+            </section>
           </details>
           <span id="deadlineAggregateSelection" class="deadline-aggregate-selection" role="status"></span>
           <button type="button" id="deadlineAggregateReset" class="btn btn-ghost" hidden>Сбросить выбор</button>

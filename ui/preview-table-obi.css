@@ -1,0 +1,75 @@
+/* Preview-only adaptation of OBI Table: header, cells, separators and typography. */
+@font-face {
+  font-family: 'Preview Onest';
+  src: url('fonts/Onest-Variable.woff') format('woff');
+  font-style: normal; font-weight: 100 900; font-display: swap;
+}
+body {
+  font-family: 'Preview Onest', 'Preview Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --preview-table-header: #f5f7fa;
+  --preview-table-separator: rgba(204, 214, 228, .6);
+  --preview-table-hover: #f5f7fa;
+}
+body[data-theme="dark"] {
+  --preview-table-header: #2b2f33;
+  --preview-table-separator: #3a4046;
+  --preview-table-hover: #30363c;
+}
+/* The original table structure and sticky columns remain intact. */
+.table-wrap, .deadline-aggregate-scroll {
+  border: 0; border-radius: 8px; box-shadow: none;
+}
+.table-wrap table, #deadlineAggregateTable, #listDeadline .deadline-details-table {
+  font-family: inherit; font-size: 14px; line-height: 20px;
+}
+.table-wrap th, .table-wrap td,
+#deadlineAggregateTable th, #deadlineAggregateTable td,
+#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td {
+  border-right: 0; border-left: 0; border-bottom: 1px solid var(--preview-table-separator);
+  padding: 8px; vertical-align: middle;
+}
+.table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col),
+#deadlineAggregateTable thead th,
+#deadlineAggregateTable thead tr > :first-child,
+#listDeadline .deadline-details-table thead th {
+  height: 44px; background: var(--preview-table-header); color: var(--o3-text-sec);
+  border-bottom: 0; font-size: 14px; font-weight: 400; line-height: 16px;
+}
+.table-wrap thead tr:first-child th:first-child,
+#deadlineAggregateTable thead tr:first-child th:first-child,
+#listDeadline .deadline-details-table thead tr:first-child th:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.table-wrap thead tr:first-child th:last-child,
+#deadlineAggregateTable thead tr:first-child th:last-child,
+#listDeadline .deadline-details-table thead tr:first-child th:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+.table-wrap tbody td, #deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
+#listDeadline .deadline-details-table tbody td { height: 44px; }
+.table-wrap tr.group-row td, .table-wrap tr.doctype-row td { height: 44px; }
+.table-wrap td.sticky-col, .table-wrap th.sticky-col { border-right: 0; }
+.table-wrap tbody tr:hover td,
+.table-wrap tbody tr:hover td.sticky-col,
+#deadlineAggregateTable tbody tr:not(.deadline-aggregate-total):hover > *,
+#listDeadline .deadline-details-table tbody tr:not(.selected-doc):hover td { background: var(--preview-table-hover); }
+#listDeadline .deadline-details-table tbody tr.selected-doc td { background: var(--o3-blue-light); }
+#deadlineAggregateTable .deadline-aggregate-total > *,
+.table-wrap tr.total-row td { background: var(--preview-table-header); }
+#deadlineAggregateTable button[data-aggregate-kind], .deadline-detail-group button { border-radius: 8px; }
+#listDeadline .deadline-details-table th:first-child,
+#listDeadline .deadline-details-table td:first-child { width: 64px; min-width: 64px; }
+#listDeadline .deadline-details-table th.deadline-column-actions,
+#listDeadline .deadline-details-table td.deadline-column-actions { width: 88px; min-width: 88px; }
+#listDeadline .deadline-column-actions .btn-single-assign,
+#listDeadline .deadline-column-actions .btn-single-push {
+  width: 32px; height: 32px; border: 0; border-radius: 10px;
+}
+#listDeadline th:not([aria-sort]) .deadline-sort-button span {
+  display: inline-block; flex: none; width: 16px; height: 16px;
+  overflow: hidden; color: transparent; font-size: 0;
+  background: url('figma-sort.svg') center / 16px 16px no-repeat;
+}
+#listDeadline .deadline-sort-button { gap: 4px; }
+#listDeadline .deadline-sort-button:focus-visible { outline-offset: -2px; }
+.table-wrap tbody td, .table-wrap tr.doctype-row td,
+#listDeadline .deadline-details-table tbody td { font-size: 14px; }
+.table-wrap .paired-metric { font-size: 13px; }
+#listDeadline .deadline-details-table input[type="checkbox"],
+.table-wrap input[type="checkbox"] { width: 20px; height: 20px; border-radius: 6px; }

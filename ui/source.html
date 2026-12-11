@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ozon Банк · СЭД Онлайн-Дашборды</title>
+  <style>
+    :root {
+      --first-col-width: 270px;
+      --table-height: 88vh;
+      --drawer-width: 460px;
+      --o3-brand: #005BFF;
+      --o3-brand-hover: #0049D1;
+      --o3-on-brand: #FFFFFF;
+      --o3-blue: var(--o3-brand);
+      --o3-blue-hover: var(--o3-brand-hover);
+      --o3-blue-light: #E5F0FF;
+      --o3-blue-tint-hover: #D0E3FF;
+      --o3-pink: #E11D68;
+      --o3-pink-text: #BA1252;
+      --o3-pink-light: #FFEAF2;
+      --o3-text: #071026;
+      --o3-text-sec: #44546A;
+      --o3-text-muted: #56697F;
+      --o3-bg: #F5F7FA;
+      --o3-surface: #FFFFFF;
+      --o3-surface-elevated: #FFFFFF;
+      --o3-surface-hover: #F2F4F8;
+      --o3-group-bg: #EDF4FF;
+      --o3-doctype-bg: #F8FAFD;
+      --o3-border: #D6E1EF;
+      --o3-border-light: #E6ECF3;
+      --o3-green: #08734D;
+      --o3-green-light: #E3F6EE;
+      --o3-red: #BF321F;
+      --o3-red-light: #FBECE9;
+      --o3-amber: #895000;
+      --o3-amber-light: #FFF2D8;
+      --o3-shadow: 0 1px 2px rgba(7, 16, 38, .04);
+      --o3-dropdown-shadow: 0 8px 28px rgba(0, 26, 52, .14);
+    }
+
+    body[data-theme="dark"] {
+      --o3-blue: #89B8FF;
+      --o3-blue-hover: #AFD0FF;
+      --o3-blue-light: #173653;
+      --o3-blue-tint-hover: #244A6B;
+      --o3-pink: #FF76A8;
+      --o3-pink-text: #FF95BB;
+      --o3-pink-light: #452238;
+      --o3-text: #F1F3F5;
+      --o3-text-sec: #C0C4C8;
+      --o3-text-muted: #A8AFB6;
+      --o3-bg: #1C2023;
+      --o3-surface: #202428;
+      --o3-surface-elevated: #292D31;
+      --o3-surface-hover: #303337;
+      --o3-group-bg: #292D31;
+      --o3-doctype-bg: #24282B;
+      --o3-border: #484D52;
+      --o3-border-light: #383D42;
+      --o3-green: #74D6AD;
+      --o3-green-light: #183B32;
+      --o3-red: #FF9A88;
+      --o3-red-light: #452A2B;
+      --o3-amber: #FFCF78;
+      --o3-amber-light: #41351F;
+      --o3-shadow: 0 4px 20px rgba(0, 0, 0, .35);
+      --o3-dropdown-shadow: 0 10px 32px rgba(0, 0, 0, .55);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      margin: 0; padding: 8px; font-size: 12px; color: var(--o3-text); background: var(--o3-bg);
+      font-variant-numeric: tabular-nums; transition: background 0.15s, color 0.15s, padding-right 0.15s;
+    }
+    body.drawer-open {
+      padding-right: calc(var(--drawer-width) + 14px);
+    }
+
+    .version-check {
+      max-width: 420px; margin: 32px auto; padding: 12px 16px;
+      color: var(--o3-text-sec); font-size: 14px;
+    }
+    .update-card {
+      max-width: 420px; margin: 24px auto; padding: 20px;
+      border: 1px solid var(--o3-border); border-radius: 12px;
+      background: var(--o3-surface); color: var(--o3-text); box-shadow: var(--o3-shadow);
+    }
+    .update-card .brand { margin-bottom: 18px; }
+    .update-card h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+    .update-versions { margin: 8px 0 16px; color: var(--o3-text-sec); font-size: 13px; line-height: 1.45; }
+    .update-steps { margin: 0; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+    .update-steps li { padding-left: 3px; }
+    .update-steps li + li { margin-top: 6px; }
+    .update-steps li::marker { color: var(--o3-text-sec); font-weight: 700; }
+    .update-steps code { font-size: 1em; font-weight: 700; }
+    .update-card .btn { margin-top: 16px; padding: 9px 14px; font-size: 14px; min-height: 38px; }
+
+    .header-row {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px;
+    }
+    .widget-switcher {
+      flex: 1 1 200px; max-width: 360px; display: flex; background: var(--o3-border-light); border-radius: 10px; padding: 3px; gap: 3px;
+    }
+    .w-tab {
+      flex: 1; padding: 8px 10px; border: none; border-radius: 8px; cursor: pointer;
+      font-weight: 700; font-size: 12px; background: transparent; color: var(--o3-text-sec);
+      transition: all 0.15s ease; text-align: center;
+    }
+    .w-tab.active {
+      background: var(--o3-brand); color: var(--o3-on-brand);
+      box-shadow: var(--o3-shadow);
+    }
+    .theme-btn {
+      padding: 8px 12px; border: 1px solid var(--o3-border); border-radius: 10px;
+      background: var(--o3-surface); color: var(--o3-text); font-weight: 600; font-size: 12px;
+      cursor: pointer; white-space: nowrap; transition: 0.15s;
+    }
+    .theme-btn:hover { border-color: var(--o3-blue); }
+
+    .brand { display: flex; align-items: center; gap: 6px; color: var(--o3-text); font-size: 14px; }
+    .brand-logo {
+      background: var(--o3-brand); color: var(--o3-on-brand); font-weight: 800; font-size: 12px;
+      padding: 5px 8px; border-radius: 7px; letter-spacing: 0.4px;
+    }
+    .top-actions { margin-inline-start: auto; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    [hidden] { display: none !important; }
+    .as-of-badge {
+      background: var(--o3-surface); border: 1px solid var(--o3-border); border-radius: 8px;
+      padding: 5px 10px; font-size: 11px; color: var(--o3-text-sec); display: inline-flex; align-items: center; gap: 5px;
+    }
+    .as-of-badge strong { color: var(--o3-text); font-weight: 700; }
+
+    .card {
+      background: var(--o3-surface); border-radius: 9px; padding: 6px;
+      margin-bottom: 10px; box-shadow: var(--o3-shadow); border: 1px solid var(--o3-border-light);
+    }
+
+    /* Кастомные мультиселект-фильтры Ozon */
+    .filters-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr)); gap: 5px; align-items: stretch;
+    }
+    .filter-actions {
+      display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    }
+    .filter-actions .btn {
+      flex: none; white-space: nowrap; padding-inline: 8px; line-height: 1.2;
+    }
+    .o3-field { position: relative; min-width: 0; }
+    .o3-filter-trigger, .o3-field.accent-date {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      width: 100%; height: 30px; padding: 5px 10px; border: 1px solid var(--o3-border);
+      border-radius: 9px; background: var(--o3-surface); color: var(--o3-text);
+      box-shadow: var(--o3-shadow); font-family: inherit; font-size: 11.5px; font-weight: 500;
+    }
+    .o3-filter-trigger { cursor: pointer; text-align: left; }
+    .o3-filter-trigger:hover, .o3-filter-trigger[aria-expanded="true"] { border-color: var(--o3-blue); background: var(--o3-blue-light); }
+    .o3-filter-trigger.has-selection { color: var(--o3-blue); background: var(--o3-blue-light); }
+    :is(button, a, input, summary):focus-visible, .accent-date:focus-within { outline: 2px solid var(--o3-pink); outline-offset: 1px; }
+    .filters-grid .accent-date { grid-column: span 1; gap: 3px; padding-inline: 5px; }
+    .o3-field-label { color: var(--o3-text-sec); font-size: 10px; }
+    .o3-field-value { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .o3-field-arrow { width: 7px; height: 7px; flex: none; border: solid var(--o3-text-sec); border-width: 0 1.8px 1.8px 0; transform: translateY(-2px) rotate(45deg); }
+    .o3-field.open .o3-field-arrow { transform: translateY(2px) rotate(225deg); }
+
+    .o3-date-input {
+      min-width: 0; border: none; background: transparent; color: var(--o3-text); font-weight: 600;
+      font-size: 11.5px; padding: 0; margin: 0; outline: none; width: 100%; cursor: pointer;
+      font-family: inherit;
+    }
+    body[data-theme="dark"] .o3-date-input { color-scheme: dark; }
+
+    .inline-due-date {
+      border: 1px solid var(--o3-border); background: var(--o3-surface); color: var(--o3-text);
+      border-radius: 6px; padding: 2px 6px; font-size: 11.5px; font-weight: 700;
+      font-family: inherit; cursor: pointer; outline: none; margin: 0 2px;
+    }
+    .inline-due-date:hover, .inline-due-date:focus { border-color: var(--o3-blue); }
+    body[data-theme="dark"] .inline-due-date { color-scheme: dark; }
+
+    .o3-dropdown {
+      position: absolute; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 320px;
+      background: var(--o3-surface-elevated); border-radius: 12px; padding: 6px 0;
+      box-shadow: var(--o3-dropdown-shadow); border: 1px solid var(--o3-border);
+      z-index: 90; display: none;
+    }
+    .o3-field.open .o3-dropdown { display: block; }
+
+    .o3-dd-search-wrap { padding: 4px 10px 6px 10px; border-bottom: 1px solid var(--o3-border-light); }
+    .o3-dd-search {
+      width: 100%; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--o3-border);
+      background: var(--o3-bg); color: var(--o3-text); font-size: 12px; outline: none;
+    }
+    .o3-dd-search:focus { border-color: var(--o3-blue); }
+
+    .o3-dd-list { max-height: 230px; overflow-y: auto; }
+    .o3-dd-item {
+      width: 100%; border: 0; border-radius: 5px; background: transparent; color: var(--o3-text); text-align: left; font-family: inherit;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      min-height: 28px; padding: 4px 8px; font-size: 12px; cursor: pointer;
+      transition: background 0.12s;
+    }
+    .o3-dd-item:hover { background: var(--o3-surface-hover); }
+    .o3-dd-item-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .o3-dd-check {
+      width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center;
+      color: var(--o3-blue); opacity: 0; flex-shrink: 0; transition: opacity 0.1s;
+    }
+    .o3-dd-item.selected .o3-dd-check { opacity: 1; }
+    .o3-dd-item.selected { color: var(--o3-blue); background: var(--o3-blue-light); font-weight: 600; }
+
+    /* ===================================================================== */
+    /* Документы по сроку */
+    .deadline-panel {
+      margin-bottom: 6px; background: var(--o3-surface); border-radius: 9px;
+      border: 1px solid var(--o3-border); box-shadow: var(--o3-shadow);
+    }
+    .deadline-heading {
+      display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+      min-height: 32px; color: var(--o3-text-sec);
+    }
+    .deadline-summary-title { font-weight: 700; color: var(--o3-text); }
+    .alert-pill { padding: 2px 7px; border-radius: 9px; font-weight: 700; }
+    .alert-pill.red { background: var(--o3-red-light); color: var(--o3-red); }
+    .alert-pill.amber { background: var(--o3-amber-light); color: var(--o3-amber); }
+    .deadline-tools {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 6px 8px;
+      border-top: 1px solid var(--o3-border-light);
+    }
+    .deadline-tools .o3-field { flex: 1 1 142px; max-width: 240px; }
+    .deadline-tools .inline-due-date { height: 30px; }
+    .deadline-period {
+      display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px;
+      background: var(--o3-surface-hover);
+    }
+    .deadline-period button {
+      color: var(--o3-text-sec); background: transparent; border: 0; border-radius: 6px;
+      font: inherit; font-weight: 600; padding: 5px 7px; cursor: pointer;
+    }
+    .deadline-period button:hover { background: var(--o3-blue-light); }
+    .deadline-period button[aria-pressed="true"] { color: var(--o3-on-brand); background: var(--o3-brand); }
+
+    .deadline-aggregate {
+      padding: 6px 8px 8px; border-top: 1px solid var(--o3-border-light);
+    }
+    .deadline-aggregate-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px;
+    }
+    .deadline-aggregate-tabs {
+      display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px;
+      background: var(--o3-surface-hover);
+    }
+    .deadline-aggregate-tabs button {
+      border: 0; border-radius: 6px; padding: 5px 8px;
+      background: transparent; color: var(--o3-text-sec);
+      font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .deadline-aggregate-tabs button:hover { background: var(--o3-blue-light); }
+    .deadline-aggregate-tabs button[aria-pressed="true"] {
+      background: var(--o3-brand); color: var(--o3-on-brand);
+    }
+    .deadline-aggregate-pagination {
+      display: flex; align-items: center; justify-content: flex-end; gap: 7px;
+      padding-top: 6px; color: var(--o3-text-sec);
+    }
+    .deadline-aggregate-pagination .btn { padding: 3px 8px; }
+    .deadline-aggregate-selection {
+      color: var(--o3-text-sec); overflow-wrap: anywhere;
+    }
+    .deadline-aggregate-status {
+      margin: 4px 2px; color: var(--o3-text-sec); line-height: 1.4;
+    }
+    .deadline-aggregate-scroll {
+      overflow-x: auto; overflow-y: hidden; border: 1px solid var(--o3-border-light);
+      border-radius: 7px; scrollbar-width: thin;
+    }
+    #deadlineAggregateTable { width: max-content; min-width: 100%; font-size: 11.5px; }
+    #deadlineAggregateTable th, #deadlineAggregateTable td {
+      height: 28px; min-width: 76px; padding: 3px 6px; text-align: center;
+      border-right: 1px solid var(--o3-border-light);
+    }
+    #deadlineAggregateTable thead th {
+      position: sticky; top: 0; z-index: 2; background: var(--o3-surface-hover);
+      color: var(--o3-text-sec); font-weight: 600; white-space: nowrap;
+    }
+    #deadlineAggregateTable tr > :first-child {
+      position: sticky; left: 0; z-index: 1; min-width: 180px; max-width: 300px;
+      background: var(--o3-surface); text-align: left;
+    }
+    #deadlineAggregateTable thead tr > :first-child {
+      z-index: 3; background: var(--o3-surface-hover);
+    }
+    #deadlineAggregateTable button[data-aggregate-kind] {
+      border: 0; border-radius: 5px; background: transparent; color: var(--o3-blue);
+      padding: 3px 6px; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    #deadlineAggregateTable button[data-aggregate-kind="row"] {
+      display: block; max-width: 100%; text-align: left; overflow-wrap: anywhere;
+    }
+    #deadlineAggregateTable button[data-aggregate-kind]:hover { background: var(--o3-blue-light); }
+    #deadlineAggregateTable button[data-aggregate-kind][aria-pressed="true"] {
+      color: var(--o3-on-brand); background: var(--o3-brand);
+    }
+
+    .deadline-aggregate-config { position: relative; }
+    .deadline-aggregate-config[open] { z-index:10000; }
+    .deadline-aggregate-config[open]::before { content:''; position:fixed; inset:0; z-index:1; background:#0008; }
+    .deadline-aggregate-config summary { cursor: pointer; list-style: none; }
+    .deadline-aggregate-config summary::-webkit-details-marker { display: none; }
+    .deadline-aggregate-config-panel {
+      position:fixed; z-index:2; right:0; top:0; width:min(440px, 100%); height:100%;
+    }
+    .deadline-aggregate-config-panel label { display: grid; gap: 4px; color: var(--o3-text); }
+    .deadline-aggregate-config-panel select { width: 100%; padding: 5px; background: var(--o3-surface); color: var(--o3-text); border: 1px solid var(--o3-border); border-radius: 5px; }
+    .deadline-aggregate-config-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    #deadlineAggregateTable .deadline-aggregate-child > :first-child { padding-left: 26px; }
+    #deadlineAggregateTable .deadline-aggregate-total > * { font-weight: 700; background: var(--o3-surface-hover); }
+    #deadlineAggregateTable tbody tr:not(.deadline-aggregate-total):hover > * { background: var(--o3-surface-hover); }
+    #deadlineAggregateTable tbody tr.deadline-aggregate-total:hover > * { background: var(--o3-blue-light); }
+    #deadlineAggregateTable .deadline-aggregate-toggle { border: 0; background: transparent; color: var(--o3-text); cursor: pointer; font: inherit; padding: 3px; }
+    #deadlineAggregateTable button[data-aggregate-kind="row"] { display: inline-block; vertical-align: middle; }
+    #deadlineAggregateTable .deadline-aggregate-node { display:flex; align-items:stretch; min-width:0; max-width:100%; }
+    #deadlineAggregateTable .deadline-aggregate-guide { flex:0 0 20px; position:relative; }
+    #deadlineAggregateTable .deadline-aggregate-guide::after { content:''; position:absolute; left:10px; top:-3px; bottom:-3px; border-left:1px solid var(--o3-border); }
+    #deadlineAggregateTable .deadline-aggregate-toggle, #deadlineAggregateTable .deadline-aggregate-toggle-placeholder { flex:0 0 22px; width:22px; text-align:center; }
+    #deadlineAggregateTable .deadline-aggregate-node button[data-aggregate-kind="row"] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400; }
+    #deadlineAggregateTable .deadline-aggregate-depth-0 .deadline-aggregate-node button[data-aggregate-kind="row"] { font-weight:600; }
+    #deadlineAggregateTable .deadline-aggregate-node button:focus-visible { outline:2px solid var(--o3-brand); outline-offset:-2px; }
+
+    .assign-toolbar {
+      padding: 5px 8px; background: var(--o3-surface);
+      border-top: 1px solid var(--o3-border-light); border-bottom: 1px solid var(--o3-border);
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .assign-select-all {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
+      font-weight: 600; color: var(--o3-text); cursor: pointer; user-select: none;
+    }
+    input[type="checkbox"] {
+      appearance: none; display: inline-grid; place-content: center; flex: 0 0 16px;
+      width: 16px; height: 16px; margin: 0; padding: 0; border: 1px solid #A8B5C5;
+      border-radius: 4px; background: var(--o3-surface); cursor: pointer;
+    }
+    input[type="checkbox"]:hover { border-color: var(--o3-blue); }
+    input[type="checkbox"]:is(:checked, :indeterminate) { border-color: var(--o3-brand); background: var(--o3-brand); }
+    input[type="checkbox"]:checked::after {
+      content: ""; width: 7px; height: 4px; border: solid var(--o3-on-brand);
+      border-width: 0 0 2px 2px; transform: rotate(-45deg) translate(1px,-1px);
+    }
+    input[type="checkbox"]:indeterminate::after {
+      content: ""; width: 8px; height: 2px; border: 0; background: var(--o3-on-brand); transform: none;
+    }
+    input[type="checkbox"]:disabled { opacity: .55; cursor: default; }
+    @media (forced-colors: active) {
+      input[type="checkbox"] { appearance: auto; }
+      input[type="checkbox"]::after { display: none; }
+    }
+    .assign-controls {
+      display: flex; align-items: center; gap: 6px; flex: 1; min-width: 220px; flex-wrap: wrap;
+    }
+    .op-picker-wrap {
+      position: relative; flex: 1; min-width: 150px;
+    }
+    .op-picker-input {
+      width: 100%; padding: 6px 26px 6px 9px; border-radius: 8px;
+      border: 1.5px solid var(--o3-border); background: var(--o3-bg);
+      color: var(--o3-text); font-size: 12px; outline: none; transition: border-color 0.15s;
+    }
+    .op-picker-input:focus {
+      border-color: var(--o3-blue); background: var(--o3-surface);
+    }
+    .op-picker-input.has-selected {
+      border-color: var(--o3-blue); font-weight: 600;
+    }
+    .op-picker-clear {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+      border: none; background: transparent; color: var(--o3-text-muted);
+      cursor: pointer; font-size: 12px; padding: 2px 4px; display: none;
+    }
+    .op-picker-clear:hover { color: var(--o3-red); }
+    .op-picker-dd {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+      background: var(--o3-surface-elevated); border: 1px solid var(--o3-border);
+      border-radius: 10px; box-shadow: var(--o3-dropdown-shadow);
+      max-height: 220px; overflow-y: auto; z-index: 95; display: none;
+    }
+    .op-picker-dd.open { display: block; }
+    .op-dd-option {
+      padding: 7px 10px; font-size: 12px; color: var(--o3-text); cursor: pointer;
+      border-bottom: 1px solid var(--o3-border-light); display: flex; flex-direction: column; gap: 1px;
+    }
+    .op-dd-option:last-child { border-bottom: none; }
+    .op-dd-option:hover, .op-dd-option.active { background: var(--o3-blue-light); }
+    .op-dd-name { font-weight: 600; color: var(--o3-text); }
+    .op-dd-upn { font-size: 11px; color: var(--o3-text-sec); }
+    .op-dd-empty { padding: 10px; font-size: 11.5px; color: var(--o3-text-sec); text-align: center; }
+
+    .assign-status-line {
+      width: 100%; font-size: 11px; font-weight: 600; color: var(--o3-blue);
+      display: none; align-items: center; justify-content: space-between; padding-top: 2px;
+    }
+    .assign-status-line.visible { display: flex; }
+
+    .alert-body {
+      border-radius: 0 0 11px 11px;
+    }
+    #listDeadline {
+      overflow: auto; max-height: 60vh; scrollbar-width: thin;
+    }
+    #listDeadline .deadline-details-table {
+      width: max-content; min-width: 100%; font-size: 11.5px;
+    }
+    #listDeadline .deadline-details-table th,
+    #listDeadline .deadline-details-table td {
+      padding: 5px 8px; text-align: left; vertical-align: middle;
+      border-right: 1px solid var(--o3-border-light);
+    }
+    #listDeadline .deadline-details-table th {
+      position: sticky; top: 0; z-index: 1; white-space: nowrap;
+      color: var(--o3-text-sec); background: var(--o3-surface-hover); font-weight: 600;
+    }
+    #listDeadline .deadline-sort-button {
+      display: inline-flex; align-items: center; gap: 3px; max-width: 100%;
+      border: 0; padding: 0; background: transparent; color: inherit; font: inherit;
+      cursor: pointer; white-space: nowrap;
+    }
+    #listDeadline .deadline-sort-button:hover { color: var(--o3-blue); }
+    #listDeadline .deadline-sort-button:focus-visible { outline: 2px solid var(--o3-brand); outline-offset: 2px; }
+    #listDeadline th[aria-sort] .deadline-sort-button { color: var(--o3-blue); }
+    #listDeadline .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
+    #listDeadline .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
+    #listDeadline .deadline-details-table td { min-width: 80px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #listDeadline .deadline-details-table td:first-child { min-width: 36px; text-align: center; }
+    #listDeadline .deadline-details-table .deadline-detail-link {
+      color: var(--o3-blue); text-decoration: none; font-weight: 600;
+    }
+    #listDeadline .deadline-details-table .deadline-detail-link:hover { text-decoration: underline; }
+    #listDeadline .deadline-details-table .deadline-detail-actions {
+      min-width: 74px; white-space: nowrap;
+    }
+    /* Настройка вида детализации сроков. */
+    .deadline-view-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 0 4px; }
+    .deadline-view-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+    .deadline-view-actions [aria-pressed="true"] { background:var(--o3-brand); color:var(--o3-on-brand); }
+    #deadlineSortLabel { color:var(--o3-text-sec); font-size:11px; }
+    #listDeadline .deadline-details-table { table-layout:fixed; border-collapse:collapse; }
+    #listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { width:160px; max-width:160px; min-width:100px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #listDeadline .deadline-details-table th:first-child, #listDeadline .deadline-details-table td:first-child { width:44px; min-width:44px; }
+    #listDeadline .deadline-details-table th.deadline-column-document, #listDeadline .deadline-details-table td.deadline-column-document { width:150px; }
+    #listDeadline .deadline-details-table th.deadline-column-actions, #listDeadline .deadline-details-table td.deadline-column-actions { width:82px; min-width:82px; }
+    #listDeadline .deadline-details-table .deadline-detail-link { display:flex; min-width:0; overflow:hidden; align-items:center; gap:3px; }
+    #listDeadline .deadline-details-table .deadline-detail-link span { overflow:hidden; text-overflow:ellipsis; }
+    .deadline-field-wrap { display:flex; align-items:center; min-width:0; gap:3px; }
+    .deadline-detail-value { min-width:0; flex:1 1 auto; }
+    .deadline-detail-value summary { display:block; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .deadline-detail-value summary::-webkit-details-marker { display:none; }
+    .deadline-detail-value summary:focus-visible { outline:2px solid var(--o3-blue); outline-offset:-2px; }
+    .deadline-detail-popover { position:fixed; z-index:10001; bottom:18px; left:12px; max-width:min(420px, 85vw); white-space:normal; overflow-wrap:anywhere; padding:10px; background:var(--o3-surface); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; box-shadow:0 6px 24px #0005; }
+    #listDeadline .deadline-detail-group td { max-width:none; background:var(--o3-surface-hover); }
+    .deadline-detail-group button { border:0; padding:4px; color:var(--o3-blue); background:transparent; cursor:pointer; text-align:left; }
+    .deadline-detail-group button span { color:var(--o3-text-sec); }
+    .deadline-cards-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:8px; padding:8px; }
+    .deadline-cards-grid .doc-card { min-width:0; border:1px solid var(--o3-border); border-radius:8px; }
+    .deadline-card-head { display:flex; min-width:0; align-items:center; gap:7px; }
+    .deadline-card-fields { display:grid; gap:3px; }
+    .deadline-card-fields .deadline-field-wrap { display:inline-flex; max-width:100%; vertical-align:middle; }
+    .deadline-card-empty { padding:14px; color:var(--o3-text-sec); }
+    .deadline-select-explanation { color:var(--o3-text-sec); font-size:11px; }
+    .deadline-settings-backdrop { position:fixed; inset:0; z-index:10000; background:#0008; display:flex; justify-content:flex-end; }
+    .deadline-detail-settings { display:flex; flex-direction:column; width:min(440px,100%); height:100%; background:var(--o3-surface); color:var(--o3-text); box-shadow:-8px 0 25px #0003; }
+    .deadline-settings-head,.deadline-settings-foot { display:flex; align-items:center; gap:8px; padding:14px; border-bottom:1px solid var(--o3-border); }
+    .deadline-settings-head h2 { margin:0; flex:1; font-size:16px; }
+    .deadline-settings-head button { border:0; background:transparent; color:var(--o3-text); font-size:22px; cursor:pointer; }
+    .deadline-settings-foot { border-top:1px solid var(--o3-border); border-bottom:0; flex-wrap:wrap; }
+    .deadline-settings-tabs { display:flex; gap:4px; padding:10px 14px; }
+    .deadline-settings-tabs button { padding:6px 10px; background:var(--o3-surface-hover); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; cursor:pointer; }
+    .deadline-settings-tabs button[aria-pressed="true"] { background:var(--o3-brand); color:var(--o3-on-brand); }
+    .deadline-settings-content { flex:1; overflow:auto; padding:4px 14px 14px; }
+    .deadline-settings-content > label { display:grid; gap:5px; margin:10px 0; }
+    .deadline-settings-content p { color:var(--o3-text-sec); font-size:12px; }
+    .deadline-settings-content input[type="search"], .deadline-settings-content select { width:100%; padding:7px; background:var(--o3-surface); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; }
+    .deadline-settings-row { display:flex; justify-content:space-between; align-items:center; gap:6px; min-height:34px; border-bottom:1px solid var(--o3-border-light); }
+    .deadline-settings-row label { display:flex; align-items:center; gap:6px; }
+    .deadline-settings-row button, .deadline-settings-conflict button { border:0; background:transparent; color:var(--o3-blue); cursor:pointer; padding:5px; }
+    .deadline-settings-row button:disabled { opacity:.35; cursor:default; }
+    .deadline-settings-conflict { padding:8px; border:1px solid var(--o3-border); border-radius:6px; }
+
+    .doc-card.selected-doc {
+      background: var(--o3-blue-light);
+    }
+
+    /* Раздельные бейджи Направление / ЮЛ / Статус одинакового размера с кнопками действий */
+    .doc-badges-row {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    }
+    .btn-single-assign, .btn-single-push, .dir-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 22px; padding: 0 8px; border-radius: 6px;
+      font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap;
+    }
+    .dir-badge.dir-icon-badge, .btn-single-assign, .btn-single-push {
+      width: 22px; padding: 0;
+    }
+    .btn-single-assign {
+      border: 1px solid var(--o3-blue); background: var(--o3-blue-light);
+      color: var(--o3-blue); cursor: pointer; transition: 0.12s; font-weight: 700;
+    }
+    .btn-single-assign:hover {
+      background: var(--o3-brand); color: var(--o3-on-brand);
+    }
+    .btn-single-push {
+      border: 1px solid var(--o3-border); background: var(--o3-blue-light);
+      color: var(--o3-blue); cursor: pointer; transition: 0.12s; font-weight: 700;
+    }
+    .btn-single-push:hover {
+      background: var(--o3-brand); color: var(--o3-on-brand);
+    }
+    .dir-INCOMING { background: var(--o3-surface-hover); color: var(--o3-text-sec); border: 1px solid var(--o3-border); }
+    .dir-OUTGOING { background: var(--o3-blue-light); color: var(--o3-blue); border: 1px solid var(--o3-border); }
+    .badge-entity { background: var(--o3-bg); color: var(--o3-text); border: 1px solid var(--o3-border); }
+    .badge-status { background: var(--o3-bg); color: var(--o3-text-sec); border: 1px solid var(--o3-border); }
+
+    .btn {
+      padding: 5px 10px; min-height: 30px; border: none; border-radius: 8px; cursor: pointer;
+      font-weight: 600; font-size: 12px; transition: all 0.15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--o3-brand); color: var(--o3-on-brand); }
+    .btn-primary:hover:not(:disabled) { background: var(--o3-brand-hover); }
+    .btn-light { background: var(--o3-blue-light); color: var(--o3-blue); }
+    .btn-light:hover:not(:disabled) { background: var(--o3-blue-tint-hover); color: var(--o3-blue-hover); }
+    .btn-ghost { background: var(--o3-bg); color: var(--o3-text-sec); border: 1px solid var(--o3-border); }
+    .btn-ghost:hover:not(:disabled) { color: var(--o3-text); border-color: var(--o3-text-muted); }
+
+    /* ===================================================================== */
+    /* МОДАЛЬНОЕ ОКНО РАССЫЛКИ УВЕДОМЛЕНИЙ В CHATZONE ("ДОПОЛНИТЕЛЬНЫЕ ТЕГИ")*/
+    /* ===================================================================== */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0, 26, 52, 0.48); z-index: 200;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-card {
+      background: var(--o3-surface); border-radius: 14px; border: 1px solid var(--o3-border);
+      box-shadow: var(--o3-dropdown-shadow); width: 100%; max-width: 720px; max-height: 90vh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--o3-border);
+      display: flex; justify-content: space-between; align-items: center; background: var(--o3-bg);
+    }
+    .modal-title { font-weight: 700; font-size: 14px; color: var(--o3-text); }
+    .modal-body {
+      padding: 14px 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal-foot {
+      padding: 10px 16px; border-top: 1px solid var(--o3-border); background: var(--o3-bg);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .tags-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+    }
+    .tags-table th, .tags-table td {
+      border: 1px solid var(--o3-border-light); padding: 8px 10px; text-align: left; vertical-align: top; white-space: normal;
+    }
+    .tags-table th {
+      background: var(--o3-bg); font-weight: 700; color: var(--o3-text-sec); position: static;
+    }
+    .tag-chips-wrap {
+      display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px;
+    }
+    .tag-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: var(--o3-blue-light); color: var(--o3-blue);
+      padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+    }
+    .tag-chip button {
+      border: none; background: transparent; color: var(--o3-blue);
+      cursor: pointer; font-size: 11px; padding: 0 2px; font-weight: 700;
+    }
+    .tag-chip button:hover { color: var(--o3-red); }
+    .push-preview-box {
+      background: var(--o3-bg); border: 1px solid var(--o3-border); border-radius: 10px;
+      padding: 10px 12px; font-family: 'Consolas', 'Monaco', monospace; font-size: 11px;
+      color: var(--o3-text); max-height: 190px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+    }
+
+    .progress-bar {
+      margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: var(--o3-bg);
+      border: 1px solid var(--o3-border-light); font-size: 11.5px; font-weight: 600;
+      color: var(--o3-blue); display: none; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .progress-bar.active { display: flex; }
+
+    .sys-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 2px 4px 8px 4px; font-size: 11px; color: var(--o3-text-muted); flex-wrap: wrap; gap: 8px;
+    }
+    .sys-bar strong { color: var(--o3-text-sec); font-weight: 600; }
+    .link-mini {
+      background: none; border: none; color: var(--o3-blue); font-size: 11px;
+      font-weight: 500; cursor: pointer; padding: 0;
+    }
+    .link-mini:hover { text-decoration: underline; }
+
+    /* Таблица с регулируемой высотой */
+    .table-wrap {
+      background: var(--o3-surface); border-radius: 8px 8px 0 0; border: 1px solid var(--o3-border-light);
+      box-shadow: var(--o3-shadow); overflow: auto; height: var(--table-height); min-height: 200px; max-height: 88vh;
+    }
+    .table-wrap { scrollbar-width: thin; }
+    .table-wrap table { font-size: 11.5px; }
+    .table-wrap td, .table-wrap th { height: 28px; padding: 0 6px; vertical-align: middle; }
+    .table-wrap thead { position: sticky; top: 0; z-index: 4; }
+    .table-wrap thead th { position: static; height: 30px; font-size: 11px; }
+    .table-wrap thead th.sticky-col { position: sticky; }
+    .table-wrap tr.group-row td { height: 30px; }
+    .table-wrap tr.doctype-row td { height: 26px; }
+
+    .table-height-resizer {
+      height: 10px; background: var(--o3-bg); border: 1px solid var(--o3-border-light); border-top: none;
+      border-radius: 0 0 12px 12px; cursor: row-resize; display: flex; align-items: center; justify-content: center;
+      user-select: none; margin-bottom: 8px; transition: background 0.15s;
+    }
+    .table-height-resizer::after {
+      content: ""; width: 38px; height: 3px; border-radius: 2px; background: var(--o3-text-muted); opacity: 0.55;
+    }
+    .table-height-resizer:hover, .table-height-resizer.resizing {
+      background: var(--o3-blue-light);
+    }
+    .table-height-resizer:hover::after, .table-height-resizer.resizing::after {
+      background: var(--o3-blue); opacity: 1;
+    }
+
+    table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    th, td {
+      border-bottom: 1px solid var(--o3-border-light); border-right: 1px solid var(--o3-border-light);
+      padding: 6px 8px; text-align: center; white-space: nowrap;
+    }
+    th {
+      background: var(--o3-bg); font-weight: 600; color: var(--o3-text-sec);
+      position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--o3-border);
+    }
+    th.sticky-col, td.sticky-col {
+      position: sticky; left: 0; text-align: left; z-index: 1;
+      border-right: 2px solid var(--o3-border);
+      width: var(--first-col-width); min-width: var(--first-col-width); max-width: var(--first-col-width);
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    th.sticky-col { background: var(--o3-bg); z-index: 3; padding-right: 16px; }
+
+    .col-resizer {
+      position: absolute; top: 0; right: 0; width: 7px; height: 100%;
+      cursor: col-resize; user-select: none; z-index: 10;
+      background: transparent; transition: background 0.15s;
+    }
+    .col-resizer:hover, .col-resizer.resizing {
+      background: var(--o3-blue);
+    }
+
+    th.marks-parent-col {
+      background: var(--o3-blue-light); color: var(--o3-blue); cursor: pointer;
+      user-select: none; border-left: 2px solid var(--o3-blue); border-right: 2px solid var(--o3-blue);
+    }
+    td.marks-parent-cell {
+      background: var(--o3-doctype-bg); border-left: 2px solid var(--o3-border); border-right: 2px solid var(--o3-border);
+    }
+    th.mark-child-col {
+      background: var(--o3-surface); color: var(--o3-text); font-weight: 600; font-size: 11.5px;
+    }
+
+    tr.group-row td {
+      background: var(--o3-group-bg); font-weight: 700; color: var(--o3-text);
+      border-top: 1px solid var(--o3-border); border-bottom: 1px solid var(--o3-border);
+    }
+    tr.group-row td.sticky-col { background: var(--o3-group-bg); cursor: pointer; user-select: none; }
+    tr.group-row td.sticky-col:hover { color: var(--o3-blue); }
+    .grp-badge {
+      margin-left: 5px; font-size: 10.5px; font-weight: 500; color: var(--o3-text-sec);
+      background: var(--o3-border-light); padding: 1px 6px; border-radius: 8px;
+    }
+
+    tr.operator-row td { background: var(--o3-surface); font-weight: 600; }
+    tr.operator-row td.sticky-col {
+      padding-left: 14px; cursor: pointer; user-select: none; background: var(--o3-surface);
+    }
+    tr.operator-row:hover td, tr.operator-row:hover td.sticky-col { background: var(--o3-surface-hover); }
+
+    .operator-line { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+    .operator-line > * { flex: none; }
+    .operator-line .operator-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .operator-line .tree-detail-controls, .operator-line .op-actions, .operator-line .op-status-badge { margin-left: 0; }
+    .operator-line .op-actions, .operator-line .tree-detail-controls { gap: 2px; }
+    .operator-line .icon-action-btn, .operator-line .tree-detail-control { width: 19px; height: 20px; }
+    .operator-line .op-status-skeleton .sk-inline { width: 38px; }
+    .operator-arrow { color: var(--o3-text-muted); font-size: 10px; }
+    .op-actions {
+      display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle;
+    }
+    .icon-action-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; padding: 0; border-radius: 6px;
+      border: 1px solid var(--o3-border); background: var(--o3-bg);
+      color: var(--o3-text-sec); cursor: pointer; transition: all 0.12s;
+      text-decoration: none; flex-shrink: 0;
+    }
+    .icon-action-btn:hover {
+      border-color: var(--o3-blue); color: var(--o3-blue); background: var(--o3-blue-light);
+      transform: translateY(-1px);
+    }
+    .icon-action-btn.copied {
+      border-color: var(--o3-green); color: var(--o3-green); background: var(--o3-green-light);
+    }
+
+    .op-status-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 7px; border-radius: 10px; font-size: 10.5px; font-weight: 600;
+      background: var(--o3-bg); color: var(--o3-text); margin-left: 5px; vertical-align: middle;
+      border: 1px solid var(--o3-border-light);
+    }
+    .op-status-dot {
+      width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0;
+    }
+    .st-ONLINE .op-status-dot { background: var(--o3-green); }
+    .st-BREAK .op-status-dot { background: var(--o3-amber); }
+    .st-OFFLINE .op-status-dot { background: var(--o3-red); }
+    .st-POSTPROCESSING .op-status-dot { background: var(--o3-text-sec); }
+    .st-TRAINING .op-status-dot { background: var(--o3-blue); }
+    .st-UNKNOWN_STATUS .op-status-dot { background: var(--o3-text-muted); }
+    .op-status-dur { color: var(--o3-text-sec); font-weight: 500; }
+
+    tr.doctype-row td {
+      background: var(--o3-doctype-bg); color: var(--o3-text-sec); font-size: 11.5px;
+    }
+    tr.doctype-row td.sticky-col {
+      padding-left: 32px; font-weight: 400; color: var(--o3-text-sec); background: var(--o3-doctype-bg);
+    }
+    tr.doctype-row:hover td, tr.doctype-row:hover td.sticky-col { background: var(--o3-surface-hover); }
+
+    tr.total-row td {
+      background: var(--o3-bg); font-weight: 700; border-top: 2px solid var(--o3-border);
+      position: sticky; bottom: 0; z-index: 2;
+    }
+    tr.total-row td.sticky-col { background: var(--o3-bg); z-index: 3; }
+
+    .cell-btn {
+      display: inline-block; min-width: 24px; padding: 2px 6px; border-radius: 6px;
+      font-weight: 700; color: var(--o3-blue); background: var(--o3-blue-light); cursor: pointer; transition: 0.12s;
+    }
+    tr.doctype-row .cell-btn:not(.paired-metric) {
+      background: var(--o3-border-light); color: var(--o3-text-sec); font-weight: 600;
+    }
+    .cell-btn:hover, tr.doctype-row .cell-btn:not(.paired-metric):hover {
+      background: var(--o3-brand); color: var(--o3-on-brand); transform: scale(1.05);
+    }
+    .cell-zero { color: var(--o3-text-muted); user-select: none; }
+    th.internal-request-col { background: var(--o3-pink-light); color: var(--o3-pink-text); }
+    td.internal-request-cell { text-align: center; font-weight: 700; color: var(--o3-pink-text); }
+    th.assigned-col { background: var(--o3-blue-light); color: var(--o3-blue); }
+    .assigned-floating-tooltip {
+      position: fixed; z-index: 9999; pointer-events: none;
+      background: var(--o3-surface-elevated); color: var(--o3-text);
+      border: 1px solid var(--o3-border); border-radius: 12px;
+      padding: 10px 12px; box-shadow: var(--o3-dropdown-shadow);
+      max-width: 380px; font-size: 11.5px; display: none;
+    }
+    .aft-title { font-weight: 700; font-size: 12px; margin-bottom: 6px; padding-bottom: 5px; border-bottom: 1px solid var(--o3-border-light); color: var(--o3-blue); }
+    .aft-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 3px 0; border-bottom: 1px dashed var(--o3-border-light); }
+    .aft-row:last-child { border-bottom: none; }
+    .aft-type { font-weight: 600; color: var(--o3-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .aft-doc { color: var(--o3-text-sec); font-size: 11px; margin-left: 4px; }
+    .aft-dur { font-weight: 700; color: var(--o3-blue); white-space: nowrap; font-size: 11px; }
+    .paired-count-cell { text-align: center; min-width: 112px; }
+    .paired-count-values { display: flex; justify-content: center; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .paired-metric { border: 0; font-family: inherit; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; padding: 2px 5px; border-radius: 6px; font-size: 11px; }
+    .paired-metric.metric-document { color: var(--o3-blue); background: var(--o3-blue-light); }
+    .paired-metric.metric-request { color: var(--o3-pink-text); background: var(--o3-pink-light); }
+    .cell-btn.paired-metric:is(:hover, :focus-visible) { background: var(--o3-brand); color: var(--o3-on-brand); }
+    .cell-btn.metric-request:is(:hover, :focus-visible) { background: var(--o3-pink-text); color: var(--o3-surface); }
+    .paired-metric.zero { font-weight: 600; }
+    .paired-metric.loading { cursor: default; }
+    .op-status-skeleton { display: inline-flex; align-items: center; min-height: 16px; }
+    .op-status-skeleton .sk-inline { width: 96px; height: 12px; }
+    .tree-detail-controls { float: right; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+    .tree-detail-control {
+      display: inline-grid; place-items: center; width: 23px; height: 22px; padding: 0;
+      border: 1px solid var(--o3-border); border-radius: 6px; color: var(--o3-blue); background: var(--o3-surface); cursor: pointer;
+    }
+    .tree-detail-control > span { display: inline-flex; }
+    .tree-detail-control:hover, .tree-detail-control[aria-expanded="true"] { background: var(--o3-blue-light); border-color: var(--o3-blue); }
+    .table-wrap .detail-section td {
+      height: 23px; padding-inline: 12px; text-align: left; background: var(--o3-surface-hover);
+      color: var(--o3-text-sec); border-top: 1px solid var(--o3-border);
+    }
+    .detail-section strong { display: inline-flex; align-items: center; gap: 6px; color: var(--o3-text); }
+    .detail-section strong span { display: inline-flex; }
+    .doctype-row .paired-metric { background: transparent; }
+    .doctype-row .paired-metric.zero, .table-wrap .detail-na { color: var(--o3-text-muted); }
+    tr.request-category-row td.sticky-col { padding-left: 22px; color: var(--o3-text); font-weight: 600; }
+    tr.request-theme-row td.sticky-col { padding-left: 36px; color: var(--o3-text-sec); }
+    .breakdown-group-col { background: var(--o3-surface-hover); color: var(--o3-text-sec); font-size: 11px; text-align: center; }
+
+    /* Скелетоны загрузки */
+    .sk-wrap { padding: 14px; display: none; }
+    .sk-line {
+      height: 26px; border-radius: 7px; margin-bottom: 10px;
+      background: linear-gradient(90deg, var(--o3-border-light) 25%, var(--o3-border) 50%, var(--o3-border-light) 75%);
+      background-size: 200% 100%; animation: shimmer 1.2s infinite linear;
+    }
+    .sk-inline {
+      display: inline-block; width: 105px; height: 13px; vertical-align: middle; border-radius: 4px;
+      background: linear-gradient(90deg, var(--o3-border-light) 25%, var(--o3-border) 50%, var(--o3-border-light) 75%);
+      background-size: 200% 100%; animation: shimmer 1.2s infinite linear;
+    }
+    .sk-filter-val {
+      display: inline-block; width: 78%; height: 14px; vertical-align: middle; border-radius: 4px; margin-top: 2px;
+      background: linear-gradient(90deg, var(--o3-border-light) 25%, var(--o3-border) 50%, var(--o3-border-light) 75%);
+      background-size: 200% 100%; animation: shimmer 1.2s infinite linear;
+    }
+    .sk-pill {
+      display: inline-block; width: 26px; height: 15px; vertical-align: middle; border-radius: 8px;
+      background: linear-gradient(90deg, var(--o3-border-light) 25%, var(--o3-border) 50%, var(--o3-border-light) 75%);
+      background-size: 200% 100%; animation: shimmer 1.2s infinite linear;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    details.log-accordion {
+      margin-top: 12px; background: var(--o3-surface); border-radius: 12px;
+      border: 1px solid var(--o3-border); overflow: hidden;
+    }
+    details.log-accordion.has-error { border-color: var(--o3-red); }
+    details.log-accordion summary {
+      padding: 6px 10px; font-weight: 700; font-size: 12px; color: var(--o3-text-sec);
+      cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center;
+      background: var(--o3-bg);
+    }
+    .log-controls { display: flex; gap: 6px; align-items: center; }
+    .log-list {
+      max-height: 210px; overflow-y: auto; padding: 8px 12px;
+      font-family: 'Consolas', 'Monaco', monospace; font-size: 11px; background: var(--o3-surface); color: var(--o3-text);
+    }
+    .log-entry { padding: 4px 0; border-bottom: 1px solid var(--o3-border-light); line-height: 1.4; word-break: break-all; }
+    .log-time { color: var(--o3-text-muted); margin-right: 6px; }
+    .log-info { color: var(--o3-blue); }
+    .log-success { color: var(--o3-green); }
+    .log-warn { color: var(--o3-amber); }
+    .log-error { color: var(--o3-red); font-weight: 700; }
+    .log-details { color: var(--o3-text-sec); font-size: 10.5px; margin-top: 2px; padding-left: 12px; }
+
+    /* Боковой сайдбар детализации с регулируемой шириной */
+    .drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; width: var(--drawer-width);
+      min-width: 310px; max-width: 85vw; background: var(--o3-surface); z-index: 100;
+      display: none; flex-direction: column; padding: 14px 14px 14px 18px;
+      border-left: 1px solid var(--o3-border); box-shadow: -6px 0 28px rgba(0, 26, 52, 0.12);
+    }
+    .drawer.open { display: flex; }
+    .drawer-resizer {
+      position: absolute; top: 0; left: 0; bottom: 0; width: 7px;
+      cursor: ew-resize; user-select: none; z-index: 105;
+      background: transparent; transition: background 0.15s;
+    }
+    .drawer-resizer:hover, .drawer-resizer.resizing {
+      background: var(--o3-blue);
+    }
+    .drawer-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 10px; border-bottom: 1px solid var(--o3-border); margin-bottom: 10px; gap: 8px;
+    }
+    .drawer-title { font-weight: 700; font-size: 14px; color: var(--o3-text); }
+    .drawer-sub { font-size: 11.5px; color: var(--o3-text-sec); margin-top: 2px; }
+
+    .activity-card {
+      background: var(--o3-bg); border: 1px solid var(--o3-border); border-radius: 12px;
+      padding: 10px 12px; margin-bottom: 10px;
+    }
+    .act-stats-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 8px; margin-bottom: 10px;
+    }
+    .act-stat-box {
+      background: var(--o3-surface); border: 1px solid var(--o3-border-light); border-radius: 8px; padding: 6px 10px;
+    }
+    .act-stat-lbl { font-size: 10px; color: var(--o3-text-muted); font-weight: 600; text-transform: uppercase; }
+    .act-stat-val { font-size: 13.5px; font-weight: 800; color: var(--o3-text); margin-top: 2px; }
+
+    .chart-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; color: var(--o3-text-sec); margin-bottom: 6px; font-weight: 600;
+    }
+    .chart-scroll { overflow-x: auto; padding-bottom: 4px; }
+    .chart-bars {
+      display: flex; align-items: flex-end; height: 78px; gap: 2px;
+      min-width: 580px; padding-top: 14px; border-bottom: 1px solid var(--o3-border);
+    }
+    .bar-col {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      height: 100%; cursor: pointer; position: relative; border-radius: 3px 3px 0 0;
+    }
+    .bar-col:hover { background: var(--o3-blue-light); }
+    .bar-col.selected { background: var(--o3-pink-light); }
+    .bar-fill {
+      width: 100%; background: var(--o3-blue); border-radius: 2px 2px 0 0;
+      min-height: 2px; transition: height 0.2s ease, background 0.15s;
+    }
+    .bar-col.zero .bar-fill { background: var(--o3-border); height: 2px !important; }
+    .bar-col:hover .bar-fill { background: var(--o3-blue-hover); }
+    .bar-col.selected .bar-fill { background: var(--o3-pink); }
+    .bar-val {
+      font-size: 9px; font-weight: 700; color: var(--o3-blue);
+      position: absolute; top: 0; line-height: 1; display: none;
+    }
+    .bar-col:hover .bar-val, .bar-col.peak .bar-val, .bar-col.selected .bar-val { display: block; }
+    .chart-axis {
+      display: flex; justify-content: space-between; min-width: 580px;
+      font-size: 9.5px; color: var(--o3-text-muted); padding-top: 4px;
+    }
+
+    .drawer-list { flex: 1; overflow: auto; border: 1px solid var(--o3-border-light); border-radius: 10px; }
+    .doc-card { padding: 6px 10px; border-bottom: 1px solid var(--o3-border-light); font-size: 12px; }
+    .doc-card:hover { background: var(--o3-surface-hover); }
+    .doc-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 4px; gap: 6px; flex-wrap: wrap; }
+    .doc-top a { color: var(--o3-blue); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+    .doc-top a:hover { text-decoration: underline; }
+    .o3-svg-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+    .doc-meta { color: var(--o3-text-sec); font-size: 11.5px; line-height: 1.4; }
+    .mark-pill {
+      display: inline-block; background: var(--o3-blue-light); color: var(--o3-blue);
+      padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; margin: 3px 4px 0 0;
+    }
+    .data-warning { margin: 4px 0; color: var(--o3-amber); font-size: 12px; }
+    @media (max-width: 600px) {
+      .header-row { flex-wrap: wrap; gap: 4px; }
+      .widget-switcher { min-width: 0; }
+      .top-actions { margin-inline-start: 0; }
+      .theme-btn, .w-tab { padding: 5px 7px; }
+      .table-wrap .sticky-col { width: min(var(--first-col-width), 52vw); min-width: min(var(--first-col-width), 52vw); max-width: min(var(--first-col-width), 52vw); }
+      .o3-dropdown { width: 100%; min-width: 100%; }
+      .drawer { min-width: 0; max-width: 100vw; }
+      body.drawer-open { padding-right: 8px; }
+      .doc-top { flex-wrap: wrap; }
+    }
+  </style>
+  <link rel="stylesheet" href="preview-forms.css">
+  <link rel="stylesheet" href="preview-calendar.css">
+  <link rel="stylesheet" href="preview-table-obi.css">
+  <link rel="stylesheet" href="preview-compact-obi.css">
+</head>
+<body>
+
+  <p id="versionCheckStatus" class="version-check" role="status">Проверяем версию расширения…</p>
+  <main id="updateBanner" class="update-card" aria-labelledby="updateTitle" aria-describedby="updateBannerText" tabindex="-1" hidden>
+    <div class="brand"><strong>СЭД</strong></div>
+    <h1 id="updateTitle" tabindex="-1">Обновите расширение</h1>
+    <p id="updateBannerText" class="update-versions"></p>
+    <ol class="update-steps">
+      <li>В папке расширения запустите <code>update.bat</code> и дождитесь сообщения «[ГОТОВО!]».</li>
+      <li>Затем перезагрузите расширение кнопкой ниже.</li>
+    </ol>
+    <button id="btnApplyUpdate" type="button" class="btn btn-primary">Перезагрузить расширение</button>
+  </main>
+
+  <div id="dashboardContent" hidden inert>
+  <!-- Верхняя панель: переключатель виджетов + кнопка версии + переключатель Тёмной/Светлой темы -->
+  <header class="header-row">
+    <div class="brand"><strong>СЭД</strong></div>
+    <div class="widget-switcher" role="group" aria-label="Разделы дашборда">
+      <button id="tabExecutors" aria-controls="widgetExecutors" title="crm.bank.ozon.ru · Создание: 01.01.2026–31.12.2027 · Статус: Завершен" class="w-tab active">Исполнители</button>
+      <button id="tabRegistrars" aria-controls="widgetRegistrars" title="crm.bank.ozon.ru · Фильтр по дате создания (регистрации) документа" class="w-tab">Регистраторы</button>
+      <button id="tabDeadlines" class="w-tab" aria-controls="widgetDeadlines">Документы по сроку</button>
+    </div>
+    <div class="top-actions" id="exHeaderActions">
+      <div class="as-of-badge">Актуально на: <strong id="exAsOfTime">—</strong></div>
+      <button id="exBtnCsv" class="btn btn-light">Скачать CSV</button>
+      <button id="exBtnReload" class="btn btn-light" title="Обновить отчёт за день и текущие очереди">Обновить</button>
+      <button id="exBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
+    </div>
+    <div class="top-actions" id="rgHeaderActions" hidden>
+      <div class="as-of-badge">Актуально на: <strong id="rgAsOfTime">—</strong></div>
+      <button id="rgBtnCsv" class="btn btn-light">Скачать CSV</button>
+      <button id="rgBtnReload" class="btn btn-light">Обновить</button>
+      <button id="rgBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
+    </div>
+    <div class="top-actions" id="dlHeaderActions" hidden>
+      <button id="btnCsvDeadline" class="btn btn-light" title="Скачать показанные документы" disabled>Скачать CSV</button>
+      <button id="dlBtnReload" class="btn btn-light">Обновить</button>
+      <button id="dlBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
+    </div>
+    <button id="btnReloadExt" class="theme-btn" title="Нажмите, чтобы перезагрузить расширение после запуска update.bat">v—</button>
+    <button id="btnThemeToggle" class="theme-btn" title="Переключить Светлую / Тёмную тему">Тёмная</button>
+  </header>
+
+  <section id="widgetDeadlines" class="deadline-panel" aria-labelledby="tabDeadlines" hidden>
+    <div class="deadline-filter-island">
+      <div class="deadline-heading">
+        <span class="deadline-summary-title">Документы по сроку</span>
+        <span id="deadlineSummaryScope">Просроченные</span>
+        <span id="deadlineCount" class="alert-pill red" aria-live="polite">…</span>
+      </div>
+      <div class="deadline-tools">
+        <div class="deadline-period" role="group" aria-label="Срок документа">
+          <button type="button" data-period="overdue" aria-pressed="true">Просроченные</button>
+          <button type="button" data-period="today" aria-pressed="false">Сегодня</button>
+          <button type="button" data-period="tomorrow" aria-pressed="false">Завтра</button>
+          <button type="button" data-period="custom" aria-pressed="false">На дату</button>
+        </div>
+        <input type="date" id="dueTargetDate" class="inline-due-date" aria-label="Дата истечения срока" hidden>
+        <div id="alertDocTypeFilter" class="o3-field" data-label="Тип документа"></div>
+        <div id="alertHeadingFilter" class="o3-field" data-label="Направление"></div>
+        <div id="alertOriginFilter" class="o3-field" data-label="Происхождение"></div>
+        <div id="alertQueueFilter" class="o3-field" data-label="Очередь"></div>
+      </div>
+    </div>
+      <div id="deadlineAggregate" class="deadline-aggregate">
+        <div class="deadline-aggregate-toolbar">
+          <span class="deadline-aggregate-selection">Группировка: <span id="deadlineAggregateGroupingLabel"></span></span>
+          <details id="deadlineAggregateConfig" class="deadline-aggregate-config">
+            <summary class="deadline-small-config" title="Настроить группировку сводной таблицы">Настроить</summary>
+            <section class="deadline-aggregate-config-panel deadline-detail-settings" role="dialog" aria-modal="true" aria-labelledby="deadlineAggregateTitle">
+              <div class="deadline-settings-head"><h2 id="deadlineAggregateTitle">Группировка сводки</h2><button type="button" id="deadlineAggregateClose" aria-label="Закрыть">×</button></div>
+              <div class="deadline-settings-content">
+              <p>Порядок определяет вложенность групп.</p>
+              <div id="deadlineAggregateLevels" class="deadline-settings-list"></div>
+              <label>Добавить группировку <select id="deadlineAggregateAdd"></select></label>
+              <p id="deadlineAggregateConflict" role="status" hidden>Настройки изменились в другом окне. Загрузите их перед применением: текущие несохранённые изменения будут потеряны.</p>
+              <button type="button" id="deadlineAggregateReload" class="btn btn-ghost" hidden>Загрузить настройки другого окна</button>
+              </div><div class="deadline-settings-foot"><button type="button" id="deadlineAggregateApply" class="btn btn-primary">Применить</button><button type="button" id="deadlineAggregateCancel" class="btn btn-ghost">Отмена</button><button type="button" id="deadlineAggregateDefaults" class="btn btn-ghost">Вернуть по умолчанию</button></div>
+            </section>
+          </details>
+          <span id="deadlineAggregateSelection" class="deadline-aggregate-selection" role="status"></span>
+          <button type="button" id="deadlineAggregateReset" class="btn btn-ghost" hidden>Сбросить выбор</button>
+        </div>
+        <p id="deadlineAggregateStatus" class="deadline-aggregate-status" role="status"></p>
+        <div class="deadline-aggregate-scroll" role="region" aria-label="Распределение документов по срокам" tabindex="0">
+          <table id="deadlineAggregateTable" aria-label="Распределение документов по срокам">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="deadlineAggregatePagination" class="deadline-aggregate-pagination" aria-label="Страницы дат" hidden>
+          <button type="button" id="deadlineAggregatePrev" class="btn btn-ghost">Назад</button>
+          <span id="deadlineAggregatePage" role="status"></span>
+          <button type="button" id="deadlineAggregateNext" class="btn btn-ghost">Далее</button>
+        </div>
+      </div>
+    <div class="deadline-detail-island">
+      <div class="assign-toolbar">
+        <label class="assign-select-all">
+          <input type="checkbox" id="chkAllDeadline">
+          <span>Выбрать все (<span id="selCountDeadline">0</span>)</span>
+        </label>
+        <div class="assign-controls">
+          <div class="op-picker-wrap" id="opWrapDeadline">
+            <input type="text" id="opInputDeadline" class="op-picker-input" placeholder="Поиск оператора по ФИО или email..." autocomplete="off">
+            <button type="button" id="opClearDeadline" class="op-picker-clear" title="Очистить выбор">✕</button>
+            <div id="opDdDeadline" class="op-picker-dd"></div>
+          </div>
+          <button type="button" id="btnAssignDeadline" class="btn btn-primary" disabled><svg class="o3-svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3C9 3 7 5 7 8C7 11 9 13 12 13C15 13 17 11 17 8C17 5 15 3 12 3Z" fill="currentColor"/><path d="M7.50001 14C8.12006 14.002 8.4838 14.1733 8.90908 14.3734C9.51262 14.6576 10.2401 15 12 15C13.7574 15 14.4853 14.6569 15.0883 14.3726C15.5147 14.1716 15.8787 14 16.5 14C17.8675 14 17.7271 15 17 15.1366C15.5359 15.4116 15 16.1699 15 18C15 20.3972 14.5403 20.9555 12.2983 20.9974C12.197 20.9991 12.0947 21 11.9913 21C6.5 21 4 18.5 4 17.5C4 16.5 6.5 13.9967 7.50001 14Z" fill="currentColor"/><path d="M20 17C20 16.4477 19.5523 16 19 16C18.4477 16 18 16.4477 18 17V18H17C16.4477 18 16 18.4477 16 19C16 19.5523 16.4477 20 17 20H18V21C18 21.5523 18.4477 22 19 22C19.5523 22 20 21.5523 20 21V20H21C21.5523 20 22 19.5523 22 19C22 18.4477 21.5523 18 21 18H20V17Z" fill="currentColor"/></svg> Назначить</button>
+          <button type="button" id="btnPushDeadline" class="btn btn-light" disabled title="Отправить напоминание по выбранным документам в канал Chatzone"><svg class="o3-svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 4C13 3.44772 12.5523 3 12 3C11.4477 3 11 3.44772 11 4C7.33114 4.3927 6.65279 7.03586 6.1079 9.11821C5.91732 9.84651 5.74307 10.5124 5.46291 11C5.29239 11.2968 5.09424 11.5495 4.89986 11.7975C4.4393 12.3849 4 12.9452 4 14C3.99998 16 6.99107 18 12 18C17.0089 18 20 16 20 14C20 12.9496 19.5524 12.3896 19.085 11.8048C18.885 11.5545 18.6813 11.2997 18.5076 11C18.2223 10.5077 18.0479 9.83368 17.8573 9.09717C17.3196 7.01851 16.6531 4.39152 13 4Z" fill="currentColor"/><path d="M9.30324 19C8.94643 18.9786 8.93152 19.4088 9.13668 19.701C9.68323 20.4796 10.8712 21 12 21C13.1436 21 14.3291 20.4662 14.8711 19.6705C15.0716 19.376 15.0524 18.975 14.6965 19.0003C14.6965 19.0003 13.5134 19.1875 12 19.1875C10.5031 19.1875 9.30324 19 9.30324 19Z" fill="currentColor"/></svg> Уведомить</button>
+        </div>
+        <div id="assignStatusDeadline" class="assign-status-line"></div>
+      </div>
+      <div id="listDeadline" class="alert-body" tabindex="0" role="region" aria-label="Список документов"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- ВИДЖЕТ 1: ДАШБОРД ИСПОЛНИТЕЛЕЙ (ПО ДАТЕ ЗАКРЫТИЯ, СТАТУС = CLOSED)       -->
+  <!-- ======================================================================= -->
+  <div id="widgetExecutors">
+
+    <div class="card">
+      <div class="filters-grid">
+        <div class="o3-field accent-date">
+          <label class="o3-field-label" for="exDate">Закрытие</label>
+          <input type="date" id="exDate" class="o3-date-input">
+        </div>
+
+        <div id="exWrapEntity" class="o3-field" data-label="Юрлицо Финтеха"></div>
+        <div id="exWrapHeading" class="o3-field" data-label="Направление"></div>
+        <div id="exWrapDocType" class="o3-field" data-label="Тип документа"></div>
+        <div id="exWrapGroup" class="o3-field" data-label="Группа исполнителей"></div>
+        <div id="exWrapPerson" class="o3-field" data-label="Исполнитель"></div>
+        <div id="exWrapQueue" class="o3-field" data-label="Очередь"></div>
+        <div id="exWrapOrigin" class="o3-field" data-label="Происхождение"></div>
+        <div id="exWrapMark" class="o3-field" data-label="Метка тикета"></div>
+
+        <div class="filter-actions">
+          <button id="exBtnReset" class="btn btn-ghost">Сброс</button>
+        </div>
+      </div>
+
+      <div id="exProgressBar" class="progress-bar">
+        <span id="exProgressText">Запрос к API СЭД...</span>
+        <button id="exBtnStop" class="btn btn-ghost" style="padding:3px 8px; font-size:11px;">Стоп</button>
+      </div>
+    </div>
+
+    <p id="internalRequestWarning" role="status" class="data-warning" hidden>Данные по внутренним запросам неполные. Подробности в журнале.</p>
+    <div class="sys-bar">
+      <div>
+        Дата закрытия: <strong id="exSysDate">—</strong> ·
+        <span role="status">Очереди: <strong id="exQueueStatus">—</strong></span> ·
+        Документов: <strong id="exSysTotal">0</strong> ·
+        Групп: <strong id="exSysGroups">0</strong> ·
+        Исполнителей: <strong id="exSysUsers">0</strong> ·
+        Уникальных меток: <strong id="exSysMarksCount">0</strong>
+      </div>
+    </div>
+    <div class="deadline-view-toolbar widget-table-toolbar">
+      <div class="deadline-view-title"><strong>Исполнители</strong>
+        <details class="widget-table-settings" id="exTableSettings">
+          <summary class="deadline-small-config">Настройки</summary>
+          <div class="widget-table-settings-menu"><label><input type="checkbox" id="exShowStatuses"> Показывать статусы сотрудников</label></div>
+        </details>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <div id="exSkeleton" class="sk-wrap">
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+      </div>
+
+      <table id="exTable">
+        <thead></thead>
+        <tbody>
+          <tr><td style="padding:28px; color:var(--o3-text-sec);">Выберите дату закрытия — дашборд автоматически соберет данные из API СЭД!</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-height-resizer" title="Потяните для изменения высоты; двойной щелчок вернёт автоматическую высоту"></div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- ВИДЖЕТ 2: ОТДЕЛЬНЫЙ ДАШБОРД РЕГИСТРАТОРОВ (ПО ДАТЕ СОЗДАНИЯ)             -->
+  <!-- ======================================================================= -->
+  <div id="widgetRegistrars" hidden>
+
+    <div class="card">
+      <div class="filters-grid">
+        <div class="o3-field accent-date">
+          <label class="o3-field-label" for="rgDate">Создание</label>
+          <input type="date" id="rgDate" class="o3-date-input">
+        </div>
+
+        <div id="rgWrapEntity" class="o3-field" data-label="Юрлицо Финтеха"></div>
+        <div id="rgWrapHeading" class="o3-field" data-label="Направление"></div>
+        <div id="rgWrapDocType" class="o3-field" data-label="Тип документа"></div>
+        <div id="rgWrapResult" class="o3-field" data-label="Результат"></div>
+        <div id="rgWrapGroup" class="o3-field" data-label="Группа регистраторов"></div>
+        <div id="rgWrapPerson" class="o3-field" data-label="Регистратор"></div>
+        <div id="rgWrapQueue" class="o3-field" data-label="Очередь"></div>
+        <div id="rgWrapOrigin" class="o3-field" data-label="Происхождение"></div>
+        <div id="rgWrapMark" class="o3-field" data-label="Метка тикета"></div>
+
+        <div class="filter-actions">
+          <button id="rgBtnReset" class="btn btn-ghost">Сброс</button>
+        </div>
+      </div>
+
+      <div id="rgProgressBar" class="progress-bar">
+        <span id="rgProgressText">Запрос к API СЭД...</span>
+        <button id="rgBtnStop" class="btn btn-ghost" style="padding:3px 8px; font-size:11px;">Стоп</button>
+      </div>
+    </div>
+
+    <div class="sys-bar">
+      <div>
+        Дата создания: <strong id="rgSysDate">—</strong> ·
+        Документов: <strong id="rgSysTotal">0</strong> ·
+        Групп: <strong id="rgSysGroups">0</strong> ·
+        Регистраторов: <strong id="rgSysUsers">0</strong> ·
+        Уникальных меток: <strong id="rgSysMarksCount">0</strong>
+      </div>
+    </div>
+    <div class="deadline-view-toolbar widget-table-toolbar">
+      <div class="deadline-view-title"><strong>Регистраторы</strong>
+        <details class="widget-table-settings" id="rgTableSettings">
+          <summary class="deadline-small-config">Настройки</summary>
+          <div class="widget-table-settings-menu"><label><input type="checkbox" id="rgShowStatuses"> Показывать статусы сотрудников</label></div>
+        </details>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <div id="rgSkeleton" class="sk-wrap">
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+        <div class="sk-line"></div>
+      </div>
+
+      <table id="rgTable">
+        <thead></thead>
+        <tbody>
+          <tr><td style="padding:28px; color:var(--o3-text-sec);">Выберите дату создания — дашборд соберет все созданные за этот день документы из API СЭД!</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-height-resizer" title="Потяните для изменения высоты; двойной щелчок вернёт автоматическую высоту"></div>
+  </div>
+
+  <!-- Аккордеон с детальными логами работы и ошибок -->
+  <details id="logAccordion" class="log-accordion">
+    <summary>
+      <span>Журнал работы и ошибок (<span id="logCount">0</span>)</span>
+      <div class="log-controls">
+        <button id="btnCopyLogs" class="btn btn-ghost" style="padding:3px 8px; font-size:11px;">Скопировать логи</button>
+        <button id="btnClearLogs" class="btn btn-ghost" style="padding:3px 8px; font-size:11px;">Очистить</button>
+      </div>
+    </summary>
+    <div id="logList" class="log-list"></div>
+  </details>
+
+  <!-- Правый сайдбар детализации + График активности с 15-минутным шагом -->
+  <div id="drillDrawer" class="drawer">
+    <div id="drawerResizer" class="drawer-resizer" title="Потяните влево/вправо для изменения ширины сайдбара"></div>
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-title" id="drTitle">Детализация документов</div>
+        <div class="drawer-sub" id="drSub"></div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button id="btnDrCsv" class="btn btn-light">Скачать список (CSV)</button>
+        <button id="btnDrClose" class="btn btn-ghost">✕ Закрыть</button>
+      </div>
+    </div>
+
+    <div id="drActivityCard" class="activity-card">
+      <div class="act-stats-row">
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="actFirstLbl">Первый документ</div>
+          <div class="act-stat-val" id="actFirstVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="actLastLbl">Последний документ</div>
+          <div class="act-stat-val" id="actLastVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Активный диапазон</div>
+          <div class="act-stat-val" id="actSpanVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Пик (15 мин)</div>
+          <div class="act-stat-val" id="actPeakVal">—</div>
+        </div>
+      </div>
+
+      <div class="chart-header">
+        <span id="actChartTitle">График активности по 15-минутным интервалам (кликните на столбик для фильтрации списка)</span>
+        <button id="btnClearSlotFilter" class="link-mini" style="display:none; font-weight:700; color:var(--o3-blue);">✕ Сбросить фильтр интервала</button>
+      </div>
+      <div class="chart-scroll">
+        <div id="actChartBars" class="chart-bars"></div>
+        <div class="chart-axis">
+          <span>00:00</span>
+          <span>03:00</span>
+          <span>06:00</span>
+          <span>09:00</span>
+          <span>12:00</span>
+          <span>15:00</span>
+          <span>18:00</span>
+          <span>21:00</span>
+          <span>23:45</span>
+        </div>
+      </div>
+    </div>
+
+    <input type="text" id="drSearch" class="o3-dd-search" placeholder="Быстрый поиск по номеру документа, тикету, ФИО, корреспонденту..." style="margin-bottom:8px; padding:8px 10px;">
+    <div id="drList" class="drawer-list"></div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО "ДОПОЛНИТЕЛЬНЫЕ ТЕГИ" ДЛЯ РАССЫЛКИ В CHATZONE -->
+  <div id="pushModal" class="modal-overlay push-drawer">
+    <section class="modal-card push-drawer-card" role="dialog" aria-modal="true" aria-labelledby="pushDrawerTitle">
+      <header class="modal-head push-drawer-head">
+        <div><h2 id="pushDrawerTitle" class="modal-title">Напоминания в Chatzone</h2><p>Для каждой очереди будет отправлено отдельное сообщение</p></div>
+        <button type="button" id="btnClosePushModal" class="btn btn-ghost" aria-label="Закрыть">✕</button>
+      </header>
+      <ol class="push-stepper" aria-label="Шаги отправки напоминаний">
+        <li><button type="button" data-push-step="1" aria-controls="pushStepOperators"><span class="push-step-number">1</span><span class="push-step-copy"><span class="push-step-title">Дополнительные операторы</span><span class="push-step-caption">Необязательно</span></span></button></li>
+        <li><button type="button" data-push-step="2" aria-controls="pushStepReview"><span class="push-step-number">2</span><span class="push-step-copy"><span class="push-step-title">Проверка сообщений</span><span class="push-step-caption">Перед отправкой</span></span></button></li>
+      </ol>
+      <div class="modal-body push-drawer-body">
+        <section id="pushStepOperators" aria-labelledby="pushOperatorsHeading">
+          <h3 id="pushOperatorsHeading" tabindex="-1">Операторы по очередям</h3>
+          <p class="push-help">При необходимости добавьте людей, которых нужно отметить в сообщении каждой очереди.</p>
+          <div id="pushModalTableBody" class="push-queues"></div>
+        </section>
+        <section id="pushStepReview" aria-labelledby="pushReviewHeading" hidden>
+          <h3 id="pushReviewHeading" tabindex="-1">Проверьте сообщения</h3>
+          <p class="push-help">Сообщения будут отправлены в Chatzone отдельно по каждой очереди.</p>
+          <div id="pushPreviewBox" class="push-preview-box" aria-label="Предпросмотр сообщений"></div>
+        </section>
+      </div>
+      <footer class="modal-foot push-drawer-foot">
+        <div id="pushModalStatus" role="status" aria-live="polite"></div>
+        <div class="push-footer-actions">
+          <button type="button" id="btnCancelPushModal" class="btn btn-ghost">Отмена</button>
+          <button type="button" id="btnBackPushStep" class="btn btn-ghost" hidden>Назад</button>
+          <button type="button" id="btnNextPushStep" class="btn btn-primary">Далее</button>
+          <button type="button" id="btnConfirmPushSend" class="btn btn-primary" hidden>Отправить в Chatzone</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+
+  </div><!-- dashboardContent -->
+
+  <script src="chrome-mock.js"></script>
+  <script src="sidepanel.js"></script>
+  <script src="preview-calendar.js"></script>
+  <script src="preview-widget-ui.js"></script>
+</body>
+</html>

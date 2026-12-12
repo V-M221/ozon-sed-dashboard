@@ -12,7 +12,7 @@ const html = file('sidepanel.html');
 const newer = String(Number(released.split('.')[0]) + 1);
 const floorKey = 'o3_sed_required_version';
 
-function openPanel(installedVersion, remoteVersion, storage) {
+function openPanel(installedVersion, remoteVersion, storage, tabs = [{ id: 7 }]) {
   const commands = [];
   const reloads = [];
   const document = {
@@ -37,7 +37,7 @@ function openPanel(installedVersion, remoteVersion, storage) {
     },
     chrome: {
       runtime: { getManifest: () => ({ version: installedVersion }), reload: () => reloads.push(true), onMessage: { addListener() {} } },
-      tabs: { query: async () => [{ id: 7 }], sendMessage: async (_, command) => { commands.push(command); } }
+      tabs: { query: async () => tabs, sendMessage: async (_, command) => { commands.push(command); } }
     }
   };
   vm.runInNewContext(panelScript, context);
@@ -79,4 +79,38 @@ test('downloading only the manifest cannot unlock an older copy of the dashboard
   assert.match(partial.elements.get('updateBannerText').textContent, /не полностью/i);
   assert.notEqual(storage.get(floorKey), newer, 'a partial local install is not a remote observation');
   assert.ok(!partial.commands.some(command => command.payload?.blockedVersion === newer));
+});
+
+test('missing tab or denied scripting hides the whole dashboard',async()=>{
+  for(const tabs of [[],[{id:7}]]) {
+    const panel=openPanel(released,released,new Map(),tabs);
+    await settle();
+    assert.equal(panel.elements.get('sedUnavailable').hidden,false);
+    assert.equal(panel.elements.get('dashboardContent').hidden,true);
+    assert.equal(panel.elements.get('dashboardContent').inert,true);
+    assert.equal(panel.elements.get('updateBanner').hidden,true);
+    assert.equal(panel.commands.length,0);
+  }
+});
+
+test('each tab waits for its own explicit first load, including repeat visits',()=>{
+  const elements = new Map(), calls=[];
+  const context={panelAccess:'ready',deadlinePeriod:'overdue',
+    document:{getElementById(id){
+      if(!elements.has(id))elements.set(id,{textContent:id,classList:{toggle(){}},setAttribute(){},focus(){}});
+      return elements.get(id);
+    }},
+    fetchWidgetData:mode=>calls.push(mode),changeDeadlinePeriod:()=>calls.push('deadlines')};
+  vm.runInNewContext(panelScript.slice(panelScript.indexOf('const widgetTabs ='),panelScript.indexOf("document.getElementById('dlBtnReload').onclick")),context);
+  const tabs=['tabExecutors','tabRegistrars','tabDeadlines'];
+  tabs.forEach(id=>elements.get(id).onclick());
+  assert.deepEqual(calls,[]);
+  for(const id of tabs){
+    elements.get(id).onclick();
+    assert.equal(elements.get('widgetStart').hidden,false);
+    elements.get('widgetStartLoad').onclick();
+    assert.equal(elements.get('widgetStart').hidden,true);
+  }
+  tabs.forEach(id=>elements.get(id).onclick());
+  assert.deepEqual(calls,['executors','registrars','deadlines']);
 });

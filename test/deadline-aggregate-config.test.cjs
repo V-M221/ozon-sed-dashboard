@@ -44,8 +44,8 @@ test('active aggregate path disambiguates origins with the same displayed name',
   ctx.deadlineAggregateGrouping='origin'; ctx.deadlineAggregateSecondGrouping='';
   for (const [value,label] of [['EMAIL','Email (EMAIL)'], ['Email','Email (значение CRM)'], ['', 'Не указано (нет значения)'], ['Не указано','Не указано (значение CRM)']]) {
     ctx.deadlineAggregateSelection={path:[{kind:'origin',value}],day:null};
-    ctx.renderDeadlineAggregate(docs,true,'',false);
-    assert.equal(element('deadlineAggregateSelection').textContent,label);
+    ctx.renderDeadlineAggregate(docs,true,'',false,1);
+    assert.equal(element('deadlineAggregateSelection').textContent,label+' · За весь период (1)');
   }
 });
 test('nested grouping counts every document once and supports both ordering directions', () => {
@@ -136,4 +136,17 @@ test('all grouping orders preserve every document and every three-level slice', 
   assert.match(html,/Не указано \(нет значения\)/); assert.match(html,/Не указано \(значение CRM\)/);
   ctx.deadlineAggregateGrouping=''; ctx.renderDeadlineAggregate(docs,true,'',false);
   assert.match(ctx.document.getElementById('deadlineAggregateTabletbody').innerHTML,/Все документы за период: 5/);
+});
+
+test('inherited slice shows the selected date and size independently of summary totals',()=>{
+ const {ctx,element}=setup();
+ const docs=[{type:'A',queue:'B',deadline:'2026-12-01'},{type:'A',queue:'B',deadline:'2026-12-02'}];
+ ctx.deadlineAggregateSelection={path:[{kind:'type',value:'A'},{kind:'queue',value:'B'}],day:'2026-12-01'};
+ ctx.renderDeadlineAggregate(docs,true,'',false,1);
+ assert.equal(element('deadlineAggregateSelection').textContent,'A → B · 01.12.2026 (1)');
+ assert.equal(element('deadlineAggregateReset').hidden,false);
+ ctx.deadlineAggregateSelection=null;
+ ctx.renderDeadlineAggregate(docs,true,'',false);
+ assert.equal(element('deadlineAggregateSelection').textContent,'Все документы (2)');
+ assert.equal(element('deadlineAggregateReset').hidden,true);
 });

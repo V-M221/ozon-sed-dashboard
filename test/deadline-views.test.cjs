@@ -19,6 +19,26 @@ function context() {
   const helpers=source.slice(source.indexOf('function deadlineGroup('), source.indexOf('function deadlineMatchesSelection('));
   vm.runInContext(helpers+'\n'+section,ctx); return ctx;
 }
+test('detail level shortcuts fold every branch, then restore documents',()=>{
+ const c=context();
+ const docs=[{documentTypeName:'A',ticket:{queue:{name:'Q'}}},{documentTypeName:'B',ticket:{queue:{name:'Q'}}}];
+ const keys=['type','queue'];
+ const render=()=>c.deadlineGroupRows(docs,keys,()=>'<doc>');
+ c.setDetailDepth(docs,keys,1);
+ assert.equal((render().match(/aria-expanded="false"/g)||[]).length,2);
+ assert.doesNotMatch(render(),/data-depth="1"|<doc>/);
+ c.token=render().match(/data-deadline-collapse="([^"]+)"/)[1];
+ vm.runInContext('deadlineCollapsedGroups.delete(token)',c);
+ assert.match(render(),/data-depth="1"/);
+ assert.doesNotMatch(render(),/<doc>/);
+ c.setDetailDepth(docs,keys,2);
+ assert.equal((render().match(/data-depth="1"/g)||[]).length,2);
+ assert.doesNotMatch(render(),/<doc>/);
+ c.setDetailDepth(docs,keys,3);
+ assert.equal((render().match(/<doc>/g)||[]).length,2);
+ assert.equal(c.detailDepthLinks([],true),'Без группировки');
+ assert.equal((c.detailDepthLinks(['type'],false).match(/disabled/g)||[]).length,2);
+});
 test('sort order is independent, stable, and missing dates stay last in either direction',()=>{
  const c=context(); c.docs=[{id:'empty'},{id:'first',deadline:'2026-01-02T00:00:00Z'},{id:'tie',deadline:'2026-01-02T00:00:00Z'},{id:'older',deadline:'2026-01-01T00:00:00Z'}];
  assert.equal(vm.runInContext("deadlineSortedDocs(docs,'table').map(d=>d.id).join(',')",c),'older,first,tie,empty');
@@ -142,4 +162,61 @@ test('detail groups share trimmed raw identities and disambiguate missing and li
   assert.equal(vm.runInContext('deadlineGroupIdentity(key,docs[3])',c),vm.runInContext('deadlineGroupIdentity(key,docs[4])',c));
   assert.notEqual(vm.runInContext('deadlineGroupLabel(key,docs[0])',c),vm.runInContext('deadlineGroupLabel(key,docs[1])',c));
  }
+});
+
+test('registrar documents use independent fields, sort and collapse without assignment controls',()=>{
+  const c=context();
+  c.docs=[{id:'one',createdAt:'2026-12-11',ticket:{creator:'a'}},{id:'two',createdAt:'2026-12-12',ticket:{creator:'a'}}];
+  vm.runInContext("const cfg={table:{fields:['document','created'],sort:'created',direction:'desc',groups:['creator']}}; const closed=new Set()",c);
+  const html=vm.runInContext("renderDeadlineDetailsTable(docs,'Registrars',cfg,closed)",c);
+  assert.match(html,/colspan="2"/);
+  assert.match(html,/aria-sort="descending"/);
+  assert.ok(html.indexOf('/two')<html.indexOf('/one'));
+  assert.doesNotMatch(html,/data-doc-check|data-single-assign|data-column="selection"/);
+  vm.runInContext('setDetailDepth(docs,cfg.table.groups,1,closed)',c);
+  assert.doesNotMatch(vm.runInContext("renderDeadlineDetailsTable(docs,'Registrars',cfg,closed)",c),/class="doc-card/);
+  assert.equal(vm.runInContext('deadlineCollapsedGroups.size',c),0);
+});
+test('registrar shortcuts close all descendants and preserve other groups',()=>{
+  const c=context();
+  c.getCreatorGroup=d=>d.group;
+  c.STATE={registrars:{docs:[{group:'A',ticket:{creator:'a'}},{group:'B',ticket:{creator:'b'}}]}};
+  vm.runInContext(source.slice(source.indexOf('const rgNames ='),source.indexOf('function rgUpdate()')),c);
+  vm.runInContext("rgExpand(2);rgCloseBranch('/A')",c);
+  assert.equal(vm.runInContext("Array.from(rgOpen).join(',')",c),'/B,/B/b');
+  vm.runInContext("rgExpand(0)",c);
+  assert.equal(vm.runInContext('rgOpen.size',c),0);
+});
+
+test('executor detail rows show request identity, category and theme independently of documents',()=>{
+ const c=context();
+ c.getInternalRequestId=d=>d.internalRequestId;
+ c.getInternalRequestTheme=d=>d.theme;
+ c.docs=[{isInternalRequest:true,internalRequestId:95101,categoryName:'Обращения',theme:'Регистрация',ticket:{status:'ASSIGNED'}}];
+ const html=vm.runInContext("renderDeadlineDetailsTable(docs,'Executors',{table:{fields:['document','type','status'],sort:'type',direction:'asc',groups:['type']}},new Set())",c);
+ assert.match(html,/Запрос №95101/);
+ assert.match(html,/Обращения · Регистрация/);
+ assert.doesNotMatch(html,/data-doc-check|data-single-assign/);
+});
+
+test('report CSV serializes only the selected records and distinguishes requests from registrations',()=>{
+ const c=context();
+ let result;
+ Object.assign(c,{Blob,URL:{createObjectURL:blob=>{result={blob};return 'blob:test'}},
+   document:{createElement:()=>({click(){result.name=this.download;}})},
+   getInternalRequestId:d=>d.internalRequestId,getInternalRequestTheme:d=>d.theme,
+   getOperatorGroup:()=>'',getCreatorGroup:()=>'',getDocumentResult:d=>d.resultName});
+ vm.runInContext(source.slice(source.indexOf('function downloadCsv('),source.indexOf('function exportAlertDocsCsv('))+
+   source.slice(source.indexOf('function exportReportList('),source.indexOf("document.getElementById('btnDrCsv').onclick")),c);
+ c.exportReportList([{isInternalRequest:true,internalRequestId:95101,categoryName:'Обращения',theme:'Регистрация'}],'executors');
+ assert.equal(result.name,'sed_executors_requests.csv');
+ const requests=result.blob;
+ c.exportReportList([{id:'doc-1',documentName:'ОБ-10421',resultName:'Проверено'}],'registrars');
+ assert.equal(result.name,'sed_registrars_documents.csv');
+ return Promise.all([requests.text(),result.blob.text()]).then(([req,docs])=>{
+   assert.match(req,/95101.*Обращения.*Регистрация/);
+   assert.match(docs,/ОБ-10421.*Проверено/);
+   assert.doesNotMatch(docs,/95101/);
+   assert.equal(docs.split('\r\n').length,2);
+ });
 });

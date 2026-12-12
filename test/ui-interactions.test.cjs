@@ -37,6 +37,13 @@ test('group names are escaped and layout keeps controls on one line', () => {
 test('dark chevrons and all three export controls use the intended styles and header placement', () => {
   const html=fs.readFileSync(base+'source.html','utf8'),css=fs.readFileSync(base+'preview-compact-obi.css','utf8');
   assert(!html.includes('<span class="brand-logo"'));assert.match(css,/body\[data-theme="dark"\][^{]*o3-field-arrow[^}]*brightness\(0\) invert\(1\)/s);
-  for(const [header,button] of [['exHeaderActions','exBtnCsv'],['rgHeaderActions','rgBtnCsv'],['dlHeaderActions','btnCsvDeadline']]){
-   const start=html.indexOf(`id="${header}"`),end=html.indexOf('</div>\n    <',html.indexOf('</div>',start)+6);const part=html.slice(start,end);assert(part.includes(`id="${button}"`));assert(part.includes('>Скачать CSV</button>'));}
+  const top=html.slice(html.indexOf('<header class="header-row">'),html.indexOf('</header>'));
+  assert.doesNotMatch(top,/Скачать CSV/);
+  for(const [settings,button] of [['exConfigure','exBtnCsv'],['rgConfigure','rgBtnCsv'],['detailGroupingOpen','btnCsvDeadline'],['exDocSettings','exDocCsv'],['rgDocSettings','rgDocCsv']]){
+    const pos=html.indexOf('id="'+settings+'"');
+    assert.ok(pos>0);
+    const heading=html.slice(pos,html.indexOf('</div>',pos));
+    assert.ok(heading.includes('id="'+button+'"'));
+    assert.match(heading,/table-export.*Скачать CSV<\/button>/);
+  }
 });

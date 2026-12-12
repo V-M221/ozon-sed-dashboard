@@ -126,6 +126,9 @@
       padding: 5px 8px; border-radius: 7px; letter-spacing: 0.4px;
     }
     .top-actions { margin-inline-start: auto; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .top-actions.awaiting-load > :not([id$="BtnExpandTab"]) { display:none !important; }
+    .widget-start { text-align:center; padding:32px 12px; background:var(--o3-surface); border-radius:16px; }
+    .widget-start h2 { font-size:16px; font-weight:500; margin:0 0 14px; }
     [hidden] { display: none !important; }
     .as-of-badge {
       background: var(--o3-surface); border: 1px solid var(--o3-border); border-radius: 8px;
@@ -406,38 +409,38 @@
     .alert-body {
       border-radius: 0 0 11px 11px;
     }
-    #listDeadline {
-      overflow: auto; max-height: 60vh; scrollbar-width: thin;
+    :is(#listDeadline,#rgList,#exList) {
+      overflow-x: auto; scrollbar-width: thin;
     }
-    #listDeadline .deadline-details-table {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table {
       width: max-content; min-width: 100%; font-size: 11.5px;
     }
-    #listDeadline .deadline-details-table th,
-    #listDeadline .deadline-details-table td {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th,
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table td {
       padding: 5px 8px; text-align: left; vertical-align: middle;
       border-right: 1px solid var(--o3-border-light);
     }
-    #listDeadline .deadline-details-table th {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th {
       position: sticky; top: 0; z-index: 1; white-space: nowrap;
       color: var(--o3-text-sec); background: var(--o3-surface-hover); font-weight: 600;
     }
-    #listDeadline .deadline-sort-button {
+    :is(#listDeadline,#rgList,#exList) .deadline-sort-button {
       display: inline-flex; align-items: center; gap: 3px; max-width: 100%;
       border: 0; padding: 0; background: transparent; color: inherit; font: inherit;
       cursor: pointer; white-space: nowrap;
     }
-    #listDeadline .deadline-sort-button:hover { color: var(--o3-blue); }
-    #listDeadline .deadline-sort-button:focus-visible { outline: 2px solid var(--o3-brand); outline-offset: 2px; }
-    #listDeadline th[aria-sort] .deadline-sort-button { color: var(--o3-blue); }
-    #listDeadline .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
-    #listDeadline .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
-    #listDeadline .deadline-details-table td { min-width: 80px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #listDeadline .deadline-details-table td:first-child { min-width: 36px; text-align: center; }
-    #listDeadline .deadline-details-table .deadline-detail-link {
+    :is(#listDeadline,#rgList,#exList) .deadline-sort-button:hover { color: var(--o3-blue); }
+    :is(#listDeadline,#rgList,#exList) .deadline-sort-button:focus-visible { outline: 2px solid var(--o3-brand); outline-offset: 2px; }
+    :is(#listDeadline,#rgList,#exList) th[aria-sort] .deadline-sort-button { color: var(--o3-blue); }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table td { min-width: 80px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table td:first-child { min-width: 36px; text-align: center; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link {
       color: var(--o3-blue); text-decoration: none; font-weight: 600;
     }
-    #listDeadline .deadline-details-table .deadline-detail-link:hover { text-decoration: underline; }
-    #listDeadline .deadline-details-table .deadline-detail-actions {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link:hover { text-decoration: underline; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-actions {
       min-width: 74px; white-space: nowrap;
     }
     /* Настройка вида детализации сроков. */
@@ -445,20 +448,20 @@
     .deadline-view-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
     .deadline-view-actions [aria-pressed="true"] { background:var(--o3-brand); color:var(--o3-on-brand); }
     #deadlineSortLabel { color:var(--o3-text-sec); font-size:11px; }
-    #listDeadline .deadline-details-table { table-layout:fixed; border-collapse:collapse; }
-    #listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { width:160px; max-width:160px; min-width:100px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    #listDeadline .deadline-details-table th:first-child, #listDeadline .deadline-details-table td:first-child { width:44px; min-width:44px; }
-    #listDeadline .deadline-details-table th.deadline-column-document, #listDeadline .deadline-details-table td.deadline-column-document { width:150px; }
-    #listDeadline .deadline-details-table th.deadline-column-actions, #listDeadline .deadline-details-table td.deadline-column-actions { width:82px; min-width:82px; }
-    #listDeadline .deadline-details-table .deadline-detail-link { display:flex; min-width:0; overflow:hidden; align-items:center; gap:3px; }
-    #listDeadline .deadline-details-table .deadline-detail-link span { overflow:hidden; text-overflow:ellipsis; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table { table-layout:fixed; border-collapse:collapse; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th, :is(#listDeadline,#rgList,#exList) .deadline-details-table td { width:160px; max-width:160px; min-width:100px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th:first-child, :is(#listDeadline,#rgList,#exList) .deadline-details-table td:first-child { width:44px; min-width:44px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th.deadline-column-document, :is(#listDeadline,#rgList,#exList) .deadline-details-table td.deadline-column-document { width:150px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th.deadline-column-actions, :is(#listDeadline,#rgList,#exList) .deadline-details-table td.deadline-column-actions { width:82px; min-width:82px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link { display:flex; min-width:0; overflow:hidden; align-items:center; gap:3px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link span { overflow:hidden; text-overflow:ellipsis; }
     .deadline-field-wrap { display:flex; align-items:center; min-width:0; gap:3px; }
     .deadline-detail-value { min-width:0; flex:1 1 auto; }
     .deadline-detail-value summary { display:block; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .deadline-detail-value summary::-webkit-details-marker { display:none; }
     .deadline-detail-value summary:focus-visible { outline:2px solid var(--o3-blue); outline-offset:-2px; }
     .deadline-detail-popover { position:fixed; z-index:10001; bottom:18px; left:12px; max-width:min(420px, 85vw); white-space:normal; overflow-wrap:anywhere; padding:10px; background:var(--o3-surface); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; box-shadow:0 6px 24px #0005; }
-    #listDeadline .deadline-detail-group td { max-width:none; background:var(--o3-surface-hover); }
+    :is(#listDeadline,#rgList,#exList) .deadline-detail-group td { max-width:none; background:var(--o3-surface-hover); }
     .deadline-detail-group button { border:0; padding:4px; color:var(--o3-blue); background:transparent; cursor:pointer; text-align:left; }
     .deadline-detail-group button span { color:var(--o3-text-sec); }
     .deadline-cards-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:8px; padding:8px; }
@@ -781,6 +784,7 @@
     .cell-btn.paired-metric:is(:hover, :focus-visible) { background: var(--o3-brand); color: var(--o3-on-brand); }
     .cell-btn.metric-request:is(:hover, :focus-visible) { background: var(--o3-pink-text); color: var(--o3-surface); }
     .paired-metric.zero { font-weight: 600; }
+    .paired-metric.metric-request.loading .sk-inline { width: 2ch; height: .8em; flex: none; }
     .paired-metric.loading { cursor: default; }
     .op-status-skeleton { display: inline-flex; align-items: center; min-height: 16px; }
     .op-status-skeleton .sk-inline { width: 96px; height: 12px; }
@@ -963,6 +967,11 @@
     <button id="btnApplyUpdate" type="button" class="btn btn-primary">Перезагрузить расширение</button>
   </main>
 
+  <main id="sedUnavailable" class="update-card" aria-labelledby="sedMissingTitle" hidden>
+    <h1 id="sedMissingTitle" tabindex="-1">Нет доступа к вкладке СЭД</h1>
+    <p>Откройте СЭД в этом браузере и войдите в систему. Если вкладка уже открыта, обновите её.</p>
+    <button id="retrySed" class="btn btn-primary" type="button">Проверить снова</button>
+  </main>
   <div id="dashboardContent" hidden inert>
   <!-- Верхняя панель: переключатель виджетов + кнопка версии + переключатель Тёмной/Светлой темы -->
   <header class="header-row">
@@ -974,18 +983,15 @@
     </div>
     <div class="top-actions" id="exHeaderActions">
       <div class="as-of-badge">Актуально на: <strong id="exAsOfTime">—</strong></div>
-      <button id="exBtnCsv" class="btn btn-light">Скачать CSV</button>
       <button id="exBtnReload" class="btn btn-light" title="Обновить отчёт за день и текущие очереди">Обновить</button>
       <button id="exBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
     </div>
     <div class="top-actions" id="rgHeaderActions" hidden>
       <div class="as-of-badge">Актуально на: <strong id="rgAsOfTime">—</strong></div>
-      <button id="rgBtnCsv" class="btn btn-light">Скачать CSV</button>
       <button id="rgBtnReload" class="btn btn-light">Обновить</button>
       <button id="rgBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
     </div>
     <div class="top-actions" id="dlHeaderActions" hidden>
-      <button id="btnCsvDeadline" class="btn btn-light" title="Скачать показанные документы" disabled>Скачать CSV</button>
       <button id="dlBtnReload" class="btn btn-light">Обновить</button>
       <button id="dlBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
     </div>
@@ -993,6 +999,10 @@
     <button id="btnThemeToggle" class="theme-btn" title="Переключить Светлую / Тёмную тему">Тёмная</button>
   </header>
 
+  <section id="widgetStart" class="widget-start" aria-labelledby="widgetStartTitle" hidden>
+    <h2 id="widgetStartTitle"></h2>
+    <button id="widgetStartLoad" class="btn btn-primary" type="button">Загрузить данные</button>
+  </section>
   <section id="widgetDeadlines" class="deadline-panel" aria-labelledby="tabDeadlines" hidden>
     <div class="deadline-filter-island">
       <div class="deadline-heading">
@@ -1015,7 +1025,8 @@
       </div>
     </div>
       <div id="deadlineAggregate" class="deadline-aggregate">
-        <div class="deadline-aggregate-toolbar">
+        <div class="deadline-aggregate-toolbar deadline-table-heading">
+          <strong class="deadline-table-title">Сводка</strong>
           <span class="deadline-aggregate-selection">Группировка: <span id="deadlineAggregateGroupingLabel"></span></span>
           <details id="deadlineAggregateConfig" class="deadline-aggregate-config">
             <summary class="deadline-small-config" title="Настроить группировку сводной таблицы">Настроить</summary>
@@ -1023,6 +1034,7 @@
               <div class="deadline-settings-head"><h2 id="deadlineAggregateTitle">Группировка сводки</h2><button type="button" id="deadlineAggregateClose" aria-label="Закрыть">×</button></div>
               <div class="deadline-settings-content">
               <p>Порядок определяет вложенность групп.</p>
+              <fieldset class="table-sizing"><legend>Ширина таблицы</legend><label><input type="radio" name="summarySize" value="scroll" id="summarySizeScroll">Горизонтальная прокрутка</label><label><input type="radio" name="summarySize" value="fit" id="summarySizeFit">Вместить в экран</label></fieldset>
               <div id="deadlineAggregateLevels" class="deadline-settings-list"></div>
               <label>Добавить группировку <select id="deadlineAggregateAdd"></select></label>
               <p id="deadlineAggregateConflict" role="status" hidden>Настройки изменились в другом окне. Загрузите их перед применением: текущие несохранённые изменения будут потеряны.</p>
@@ -1030,8 +1042,6 @@
               </div><div class="deadline-settings-foot"><button type="button" id="deadlineAggregateApply" class="btn btn-primary">Применить</button><button type="button" id="deadlineAggregateCancel" class="btn btn-ghost">Отмена</button><button type="button" id="deadlineAggregateDefaults" class="btn btn-ghost">Вернуть по умолчанию</button></div>
             </section>
           </details>
-          <span id="deadlineAggregateSelection" class="deadline-aggregate-selection" role="status"></span>
-          <button type="button" id="deadlineAggregateReset" class="btn btn-ghost" hidden>Сбросить выбор</button>
         </div>
         <p id="deadlineAggregateStatus" class="deadline-aggregate-status" role="status"></p>
         <div class="deadline-aggregate-scroll" role="region" aria-label="Распределение документов по срокам" tabindex="0">
@@ -1047,6 +1057,11 @@
         </div>
       </div>
     <div class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading"><strong class="deadline-table-title">Документы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="detailGroupingLabel" role="status"></span></span>
+        <button type="button" class="deadline-small-config" id="detailGroupingOpen" aria-haspopup="dialog" aria-label="Настроить группировку документов">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="btnCsvDeadline" aria-label="Скачать CSV — документы по сроку" disabled>Скачать CSV</button>
+      </div>
       <div class="assign-toolbar">
         <label class="assign-select-all">
           <input type="checkbox" id="chkAllDeadline">
@@ -1110,15 +1125,35 @@
         Уникальных меток: <strong id="exSysMarksCount">0</strong>
       </div>
     </div>
-    <div class="deadline-view-toolbar widget-table-toolbar">
-      <div class="deadline-view-title"><strong>Исполнители</strong>
-        <details class="widget-table-settings" id="exTableSettings">
-          <summary class="deadline-small-config">Настройки</summary>
-          <div class="widget-table-settings-menu"><label><input type="checkbox" id="exShowStatuses"> Показывать статусы сотрудников</label></div>
-        </details>
+    <div class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Исполнители</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="exDepth">
+          <button type="button" class="deadline-level-link" data-widget-depth="group">Группа</button> →
+          <button type="button" class="deadline-level-link" data-widget-depth="person">Исполнитель</button> →
+          <button type="button" class="deadline-level-link" data-widget-depth="documents">Документы и запросы</button>
+        </span></span>
+        <button type="button" class="deadline-small-config" id="exConfigure" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="exBtnCsv" aria-label="Скачать CSV — сводка исполнителей" disabled>Скачать CSV</button>
       </div>
-    </div>
-    <div class="table-wrap">
+      <dialog id="exTableSettings" class="deadline-detail-settings" aria-labelledby="exTitle">
+        <div class="deadline-settings-head"><h2 id="exTitle">Настройки таблицы</h2><button type="button" data-ex-close aria-label="Закрыть">×</button></div>
+        <div class="deadline-settings-content">
+          <fieldset class="table-sizing"><legend>Ширина таблицы</legend>
+            <label><input type="radio" name="exSize" id="exFit">Вместить в экран</label>
+            <label><input type="radio" name="exSize" id="exScroll">Горизонтальная прокрутка</label>
+          </fieldset>
+          <label class="rg-option"><input type="checkbox" id="exShowStatuses">Показывать статусы сотрудников</label>
+          <label class="rg-option"><input type="checkbox" id="exShowBreakdown">Детализация по меткам</label>
+          <label class="rg-option"><input type="checkbox" id="exShowMarks">Отдельный столбец для каждой метки</label>
+        </div>
+        <div class="deadline-settings-foot">
+          <button type="button" class="btn btn-primary" id="exApply">Применить</button>
+          <button type="button" class="btn btn-ghost" data-ex-close>Отмена</button>
+          <button type="button" class="btn btn-ghost" id="exDefaults">Вернуть по умолчанию</button>
+        </div>
+      </dialog>
+      <div class="table-wrap">
       <div id="exSkeleton" class="sk-wrap">
         <div class="sk-line"></div>
         <div class="sk-line"></div>
@@ -1135,7 +1170,63 @@
         </tbody>
       </table>
     </div>
-    <div class="table-height-resizer" title="Потяните для изменения высоты; двойной щелчок вернёт автоматическую высоту"></div>
+    </div>
+    <div id="exDocs" class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Документы и запросы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="exDocDepth"></span></span>
+        <button type="button" class="deadline-small-config" id="exDocSettings" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="exDocCsv" aria-label="Скачать CSV — документы и запросы исполнителей" disabled>Скачать CSV</button>
+      </div>
+      <div class="rg-tools">
+        <span id="exSlice" role="status"></span>
+        <button type="button" class="deadline-small-config" id="exClear" hidden>Сбросить</button>
+        <input type="search" class="o3-dd-search" id="exSearch" placeholder="Поиск по документам и запросам" aria-label="Поиск по документам и запросам">
+      </div>
+      <details class="rg-activity"><summary>Активность по времени</summary><div id="exdrActivityCard" class="activity-card">
+      <div class="act-stats-row">
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="exactFirstLbl">Первый документ</div>
+          <div class="act-stat-val" id="exactFirstVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="exactLastLbl">Последний документ</div>
+          <div class="act-stat-val" id="exactLastVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Активный диапазон</div>
+          <div class="act-stat-val" id="exactSpanVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Пик (15 мин)</div>
+          <div class="act-stat-val" id="exactPeakVal">—</div>
+        </div>
+      </div>
+
+      <div class="chart-header">
+        <span id="exactChartTitle">График активности по 15-минутным интервалам (кликните на столбик для фильтрации списка)</span>
+        <button id="exbtnClearSlotFilter" class="link-mini" style="display:none; font-weight:700; color:var(--o3-blue);">✕ Сбросить фильтр интервала</button>
+      </div>
+      <div class="chart-scroll">
+        <div id="exactChartBars" class="chart-bars"></div>
+        <div class="chart-axis">
+          <span>00:00</span>
+          <span>03:00</span>
+          <span>06:00</span>
+          <span>09:00</span>
+          <span>12:00</span>
+          <span>15:00</span>
+          <span>18:00</span>
+          <span>21:00</span>
+          <span>23:45</span>
+        </div>
+      </div>
+    </div>
+
+    </details>
+      <div id="exList" tabindex="0" role="region" aria-label="Документы и запросы исполнителей"></div>
+      <div id="exDocHost"></div>
+    </div>
   </div>
 
   <!-- ======================================================================= -->
@@ -1180,15 +1271,33 @@
         Уникальных меток: <strong id="rgSysMarksCount">0</strong>
       </div>
     </div>
-    <div class="deadline-view-toolbar widget-table-toolbar">
-      <div class="deadline-view-title"><strong>Регистраторы</strong>
-        <details class="widget-table-settings" id="rgTableSettings">
-          <summary class="deadline-small-config">Настройки</summary>
-          <div class="widget-table-settings-menu"><label><input type="checkbox" id="rgShowStatuses"> Показывать статусы сотрудников</label></div>
-        </details>
+        <div class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Регистраторы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="rgDepth"></span></span>
+        <button type="button" class="deadline-small-config" id="rgConfigure" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="rgBtnCsv" aria-label="Скачать CSV — сводка регистраторов" disabled>Скачать CSV</button>
       </div>
-    </div>
-    <div class="table-wrap">
+      <dialog id="rgTableSettings" class="deadline-detail-settings" aria-labelledby="rgTitle">
+        <div class="deadline-settings-head"><h2 id="rgTitle">Настройки таблицы</h2><button type="button" data-rg-close aria-label="Закрыть">×</button></div>
+        <div class="deadline-settings-content">
+          <h3>Группировка</h3>
+          <p>Порядок определяет вложенность групп.</p>
+          <div class="deadline-settings-list" id="rgLevels"></div>
+          <label>Добавить группировку<select id="rgAdd"></select></label>
+          <fieldset class="table-sizing"><legend>Ширина таблицы</legend>
+            <label><input type="radio" name="rgSize" id="rgFit">Вместить в экран</label>
+            <label><input type="radio" name="rgSize" id="rgScroll">Горизонтальная прокрутка</label>
+          </fieldset>
+          <label class="rg-option"><input type="checkbox" id="rgShowStatuses">Показывать статусы сотрудников</label>
+        </div>
+        <div class="deadline-settings-foot">
+          <button type="button" class="btn btn-primary" id="rgApply">Применить</button>
+          <button type="button" class="btn btn-ghost" data-rg-close>Отмена</button>
+          <button type="button" class="btn btn-ghost" id="rgDefaults">Вернуть по умолчанию</button>
+        </div>
+      </dialog>
+<div class="table-wrap">
       <div id="rgSkeleton" class="sk-wrap">
         <div class="sk-line"></div>
         <div class="sk-line"></div>
@@ -1205,7 +1314,64 @@
         </tbody>
       </table>
     </div>
-    <div class="table-height-resizer" title="Потяните для изменения высоты; двойной щелчок вернёт автоматическую высоту"></div>
+        </div>
+    <div id="rgDocs" class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Документы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="rgDocDepth"></span></span>
+        <button type="button" class="deadline-small-config" id="rgDocSettings" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="rgDocCsv" aria-label="Скачать CSV — документы регистраторов" disabled>Скачать CSV</button>
+      </div>
+      <div class="rg-tools">
+        <span id="rgSlice" role="status"></span>
+        <button type="button" class="deadline-small-config" id="rgClear" hidden>Сбросить</button>
+        <input type="search" class="o3-dd-search" id="rgSearch" placeholder="Поиск по документам" aria-label="Поиск по документам">
+      </div>
+      <details class="rg-activity"><summary>Активность регистрации</summary><div id="rgdrActivityCard" class="activity-card">
+      <div class="act-stats-row">
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="rgactFirstLbl">Первый документ</div>
+          <div class="act-stat-val" id="rgactFirstVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="rgactLastLbl">Последний документ</div>
+          <div class="act-stat-val" id="rgactLastVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Активный диапазон</div>
+          <div class="act-stat-val" id="rgactSpanVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Пик (15 мин)</div>
+          <div class="act-stat-val" id="rgactPeakVal">—</div>
+        </div>
+      </div>
+
+      <div class="chart-header">
+        <span id="rgactChartTitle">График активности по 15-минутным интервалам (кликните на столбик для фильтрации списка)</span>
+        <button id="rgbtnClearSlotFilter" class="link-mini" style="display:none; font-weight:700; color:var(--o3-blue);">✕ Сбросить фильтр интервала</button>
+      </div>
+      <div class="chart-scroll">
+        <div id="rgactChartBars" class="chart-bars"></div>
+        <div class="chart-axis">
+          <span>00:00</span>
+          <span>03:00</span>
+          <span>06:00</span>
+          <span>09:00</span>
+          <span>12:00</span>
+          <span>15:00</span>
+          <span>18:00</span>
+          <span>21:00</span>
+          <span>23:45</span>
+        </div>
+      </div>
+    </div>
+
+    </details>
+      <div id="rgList" tabindex="0" role="region" aria-label="Документы регистраторов"></div>
+      <div id="rgDocHost"></div>
+    </div>
+
   </div>
 
   <!-- Аккордеон с детальными логами работы и ошибок -->

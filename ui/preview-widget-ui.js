@@ -117,11 +117,12 @@
     const settings = document.getElementById(prefix + 'TableSettings');
     if (!toggle || !table || !settings) continue;
     function syncStatus() { const show = readStatusSettings()[mode] === true; toggle.checked = show; table.dataset.statusVisible = String(show); }
-    toggle.addEventListener('change', () => {
+    toggle.addEventListener('change', event => {
+      if (settings.tagName === 'DIALOG' && event.isTrusted) return;
       table.dataset.statusVisible = String(toggle.checked);
       try { const data = readStatusSettings(); data[mode] = toggle.checked; localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch {}
     });
-    settings.addEventListener('keydown', event => { if (event.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary')?.focus(); event.stopPropagation(); } });
+    if (settings.tagName !== 'DIALOG') settings.addEventListener('keydown', event => { if (event.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary')?.focus(); event.stopPropagation(); } });
     window.addEventListener('storage', event => { if (event.key === STATUS_KEY || event.key === null) syncStatus(); });
     syncStatus();
   }

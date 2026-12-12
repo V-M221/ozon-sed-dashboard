@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.25';
+const PANEL_BUILD_VERSION = '3.1.26';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -853,7 +853,9 @@ function showSkeleton(prefix, show) {
     asOfEl.innerHTML = `<span class="sk-inline"></span>`;
   }
 
+  if (show) document.getElementById(prefix+'BtnCsv').disabled=true;
   if (prefix === 'ex' && show) renderDeadlinePanel();
+  document.getElementById(prefix+'Docs').hidden = show;
 
 }
 
@@ -865,7 +867,29 @@ function setProgress(prefix, active, text = '') {
 
 let sourceTabId = null;
 
+function showSedUnavailable() {
+  if (panelAccess !== 'ready') return;
+  panelAccess = 'unavailable';
+  const dashboard = document.getElementById('dashboardContent');
+  dashboard.hidden = dashboard.inert = true;
+  document.body.classList.remove('drawer-open');
+  document.getElementById('versionCheckStatus').hidden = true;
+  document.getElementById('sedUnavailable').hidden = false;
+  document.getElementById('sedMissingTitle').focus();
+}
+
 async function findSedTab() {
+  try {
+    const tab = await querySedTab();
+    if (tab) return tab;
+  } catch (error) {
+    console.warn('СЭД', error);
+  }
+  showSedUnavailable();
+  return null;
+}
+
+async function querySedTab() {
   if (panelAccess !== 'ready') return null;
   let tabs = await chrome.tabs.query({ url: "https://crm.bank.ozon.ru/*" });
   if (panelAccess !== 'ready') return null;
@@ -1273,14 +1297,14 @@ function deadlineDocumentToken(doc) {
 
 const DEADLINE_VIEW_KEY = 'o3_sed_deadline_detail_settings_v1';
 const DEADLINE_FIELDS = {
-  document: { label: 'Документ', value: d => d.documentName || getDocumentId(d) },
+  document: { label: 'Документ', value: d => d.isInternalRequest ? getInternalRequestId(d) : d.documentName || getDocumentId(d) },
   actions: { label: 'Действия', value: () => '', noSort: true },
   deadline: { label: 'Срок исполнения', value: d => d.deadline || '', display: d => formatDeadlineDateTime(d.deadline), kind: 'date' },
   heading: { label: 'Направление', value: d => d.heading || '', display: d => formatHeadingRu(d.heading) },
   entity: { label: 'Юрлицо', value: d => getLegalEntity(d) },
   status: { label: 'Статус', value: d => (d.ticket || {}).status || '', display: d => formatTicketStatusRu((d.ticket || {}).status) },
   created: { label: 'Создан', value: d => d.createdAt || '', display: d => formatDateTimeRu(d.createdAt), kind: 'date' },
-  type: { label: 'Тип документа', value: d => d.documentTypeName || '', display: d => getDocType(d) },
+  type: { label: 'Тип документа', value: d => d.isInternalRequest ? getInternalRequestTheme(d) : d.documentTypeName || '', display: d => d.isInternalRequest ? (d.categoryName || 'Без категории')+' · '+getInternalRequestTheme(d) : getDocType(d) },
   queue: { label: 'Подразделение', value: d => ((d.ticket || {}).queue || {}).name || '', display: d => getQueueName(d) },
   ticket: { label: 'Ticket ID', value: d => (d.ticket || {}).id || '', kind: 'number' },
   origin: { label: 'Происхождение', value: d => String(d.origin || d.firstOrigin || (d.ticket || {}).origin || (d.ticket || {}).firstOrigin || ''), display: d => formatOriginRu(getOrigin(d)) },
@@ -1317,10 +1341,6 @@ function readDeadlineSettings() {
   try { return normalizeDeadlineSettings(JSON.parse(localStorage.getItem(DEADLINE_VIEW_KEY) || 'null')); } catch { return deadlineDefaultSettings(); }
 }
 let deadlineViewSettings = readDeadlineSettings();
-let deadlineDraftSettings = null;
-let deadlineSettingsTab = 'fields';
-let deadlineSettingsSearch = '';
-let deadlineSettingsConflict = false;
 const deadlineCollapsedGroups = new Set();
 function saveDeadlineSettings() {
   try { localStorage.setItem(DEADLINE_VIEW_KEY, JSON.stringify(deadlineViewSettings)); } catch (e) { console.warn('Не удалось сохранить настройки сроков', e); }
@@ -1330,8 +1350,8 @@ function deadlineFieldText(key, doc) {
   const value = field.display ? field.display(doc) : field.value(doc);
   return value == null || value === '' ? '—' : String(value);
 }
-function deadlineSortedDocs(docs, view) {
-  const { sort, direction } = deadlineViewSettings[view];
+function deadlineSortedDocs(docs, view, settings = deadlineViewSettings) {
+  const { sort, direction } = settings[view];
   const field = DEADLINE_FIELDS[sort];
   const factor = direction === 'desc' ? -1 : 1;
   const stableTie = (a, b) => {
@@ -1357,6 +1377,7 @@ function deadlineSortedDocs(docs, view) {
   }).map(item => item.doc);
 }
 function deadlineGroupIdentity(key, doc) {
+  if (key==='type' && doc.isInternalRequest) return deadlineFieldText(key,doc);
   if (key === 'type' || key === 'queue') return deadlineGroup(doc, key);
   const raw = DEADLINE_FIELDS[key].value(doc);
   if (key === 'operator' || key === 'creator') return String(raw || '').trim().toLocaleLowerCase('ru');
@@ -1374,6 +1395,7 @@ function deadlinePersonLabel(doc, key) {
   return info.groupName ? `${name} · ${info.groupName}` : name;
 }
 function deadlineGroupLabel(key, doc) {
+  if (key === 'type' && doc.isInternalRequest) return deadlineFieldText(key,doc);
   if (key === 'type' || key === 'queue') return deadlineAggregateGroupLabel(key, deadlineGroup(doc, key));
   const raw = DEADLINE_FIELDS[key].value(doc);
   if (key === 'operator' || key === 'creator') return String(raw || '').trim() || 'Не указан';
@@ -1396,12 +1418,47 @@ function deadlineFieldHtml(key, d) {
 }
 function deadlineDocLink(d) {
   const url = getCrmRecordUrl(d);
-  const title = escapeHtml(d.documentName || getDocumentId(d) || 'Без номера');
+  const title = escapeHtml(d.isInternalRequest ? 'Запрос №'+getInternalRequestId(d) : d.documentName || getDocumentId(d) || 'Без номера');
   return url
     ? `<a class="deadline-detail-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="Открыть документ в СЭД">${DOC_ICON_SVG}<span>${title} ↗</span></a>`
     : `<span class="deadline-detail-link" title="Ссылка недоступна: нет ID документа">${DOC_ICON_SVG}<span>${title}</span></span>`;
 }
-function deadlineGroupRows(docs, keys, row, depth = 0, path = []) {
+function setDetailDepth(docs, keys, depth, collapsed = deadlineCollapsedGroups) {
+  if (!Number.isInteger(depth) || depth < 1 || depth > keys.length + 1) return;
+  collapsed.clear();
+  if (depth > keys.length) return;
+  for (const doc of docs) {
+    const path = [];
+    for (const key of keys) {
+      path.push([key, deadlineGroupIdentity(key, doc)]);
+      if (path.length >= depth) collapsed.add(encodeURIComponent(JSON.stringify(path)));
+    }
+  }
+}
+// Hidden descendants are already closed. Close every visible branch below this row too.
+function toggleTreeBranch(button, collapsed, aggregate) {
+  const attr = aggregate ? 'data-aggregate-toggle' : 'data-deadline-collapse';
+  const keyOf = el => aggregate ? decodeURIComponent(el.getAttribute(attr)) : el.getAttribute(attr);
+  const key = keyOf(button);
+  if (collapsed.delete(key)) return;
+  collapsed.add(key);
+  const row = button.closest('tr');
+  const depthOf = tr => Number(aggregate ? tr.className.match(/deadline-aggregate-depth-(\d+)/)?.[1] : tr.dataset.depth);
+  const depth = depthOf(row);
+  for (let next = row.nextElementSibling; next; next = next.nextElementSibling) {
+    if (depthOf(next) <= depth) break;
+    const child = next.querySelector('button[' + attr + ']');
+    if (child) collapsed.add(keyOf(child));
+  }
+}
+function detailDepthLinks(keys, enabled) {
+  if (!keys.length) return 'Без группировки';
+  return [...keys.map(key => DEADLINE_FIELDS[key].label), 'Все документы'].map((label, index) => {
+    const action = index === keys.length ? 'Раскрыть все группы документов' : 'Показать группы до уровня «' + label + '»';
+    return `<button type="button" class="deadline-level-link" data-detail-depth="${index + 1}" aria-controls="listDeadline" title="${escapeHtml(action)}" aria-label="${escapeHtml(action)}" ${enabled ? '' : 'disabled'}>${escapeHtml(label)}</button>`;
+  }).join('<span aria-hidden="true"> → </span>');
+}
+function deadlineGroupRows(docs, keys, row, depth = 0, path = [], closed = deadlineCollapsedGroups, span = 1 + deadlineViewSettings.table.fields.length) {
   if (depth >= keys.length) return docs.map(row).join('');
   const key = keys[depth];
   const groups = new Map();
@@ -1419,29 +1476,113 @@ function deadlineGroupRows(docs, keys, row, depth = 0, path = []) {
       : group.label;
     const nextPath = [...path, [key, id]];
     const token = encodeURIComponent(JSON.stringify(nextPath));
-    const collapsed = deadlineCollapsedGroups.has(token);
-    const header = `<tr class="deadline-detail-group"><td colspan="${1 + deadlineViewSettings.table.fields.length}"><button type="button" data-deadline-collapse="${token}" aria-expanded="${!collapsed}" style="padding-left:${depth * 16}px"><span class="obi-disclosure" data-expanded="${!collapsed}" aria-hidden="true"></span>${escapeHtml(DEADLINE_FIELDS[key].label)}: ${escapeHtml(label)} <span>(${group.docs.length})</span></button></td></tr>`;
-    return header + (collapsed ? '' : deadlineGroupRows(group.docs, keys, row, depth + 1, nextPath));
+    const collapsed = closed.has(token);
+    const guides = '<span class="detail-guide" aria-hidden="true"></span>'.repeat(depth);
+    const header = `<tr class="deadline-detail-group" data-depth="${depth}"><td colspan="${span}"><button type="button" data-deadline-collapse="${token}" aria-expanded="${!collapsed}">${guides}<span class="obi-disclosure" data-expanded="${!collapsed}" aria-hidden="true"></span><span class="detail-group-name"><span>${escapeHtml(DEADLINE_FIELDS[key].label)}: </span>${escapeHtml(label)}</span><span class="detail-group-count">(${group.docs.length})</span></button></td></tr>`;
+    return header + (collapsed ? '' : deadlineGroupRows(group.docs, keys, row, depth + 1, nextPath, closed, span));
   }).join('');
 }
-function renderDeadlineDetailsTable(docs, section) {
-  const fields = deadlineViewSettings.table.fields;
-  const sorted = deadlineSortedDocs(docs || [], 'table');
+const widthStorageKey = 'sed.deadlines.columnWidths.v1';
+const aggregateWidthKey = 'sed.deadlines.aggregateWidths.v1';
+function bindColumnWidths(table, aggregate = false) {
+  const ex=table?.id==='exTable', report = ex || table?.id==='rgTable';
+  const rgList=table?.parentElement?.id==='rgList', exList=table?.parentElement?.id==='exList';
+  const storageKey = ex ? exWidths : report ? rgWidths : exList ? 'sed.executors.details.widths.v1' : rgList ? 'sed.registrars.details.widths.v1' : aggregate ? aggregateWidthKey : widthStorageKey;
+  if (!table) return;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
+  const headers = [...table.tHead.rows[0].cells];
+  const fit = fitsScreen(ex ? 'executors' : exList ? 'exDocs' : report ? 'registrars' : rgList ? 'rgDocs' : aggregate ? 'summary' : 'documents');
+  table.classList.remove('fit-screen');
+  if (aggregate) {
+    table.style.width = '';
+    table.classList.remove('custom-widths');
+  }
+  const defaults = aggregate ? headers.map(th => Math.round(th.getBoundingClientRect().width)) : [];
+  const widths = headers.map((th,index) => {
+    const key = aggregate ? (index === 0 ? 'group' : index === headers.length-1 ? 'total' : 'date:' + th.textContent) : th.dataset.column;
+    const fallback = ex ? (index===0?398:index<5?190:152) : report ? (index===0 ? 420 : index===1 ? 210 : 160) : aggregate ? defaults[index] : ({selection:72, actions:88, document:160})[key] || 160;
+    const min = report ? (index===0 ? 180 : 90) : aggregate ? (index === 0 ? 180 : 90) : key === 'selection' ? 64 : key === 'actions' ? 84 : 96;
+    const clamp = n => Math.max(min, Math.min(1200, Math.round(n)));
+    const width = Number.isFinite(saved[key]) ? clamp(saved[key]) : fallback;
+
+    const handle = document.createElement('span');
+    handle.className = 'document-separator';
+    handle.tabIndex = 0;
+    handle.setAttribute('role','separator');
+    handle.setAttribute('aria-orientation','vertical');
+    handle.setAttribute('aria-label','Ширина столбца «' + (aggregate || report ? th.textContent : DEADLINE_FIELDS[key]?.label || 'Выбор') + '»');
+    handle.setAttribute('aria-valuemin',min);
+    handle.setAttribute('aria-valuemax',1200);
+    handle.setAttribute('aria-valuenow',width);
+    handle.title = 'Потяните для изменения ширины. Двойной щелчок — вернуть исходную ширину';
+    th.append(handle);
+    function resize(n, commit) {
+      const value = clamp(n);
+      widths[th.cellIndex] = value;
+
+      handle.setAttribute('aria-valuenow',value);
+      layout();
+      if (commit) {
+        if (value === fallback) delete saved[key]; else saved[key] = value;
+        try { localStorage.setItem(storageKey,JSON.stringify(saved)); } catch {}
+      }
+    }
+    handle.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      e.preventDefault();
+      const start = widths[th.cellIndex];
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('dragging');
+      handle.onpointermove = move => resize(start + move.clientX - e.clientX, false);
+      handle.onlostpointercapture = () => {
+        handle.onpointermove = handle.onpointerup = handle.onlostpointercapture = null;
+        handle.classList.remove('dragging');
+        resize(start,false);
+      };
+      handle.onpointerup = up => {
+        handle.onpointermove = handle.onpointerup = handle.onlostpointercapture = null;
+        handle.classList.remove('dragging');
+        resize(start + up.clientX - e.clientX,true);
+      };
+    };
+    handle.ondblclick = () => resize(fallback,true);
+    handle.onkeydown = e => {
+      if (!['ArrowLeft','ArrowRight','Home'].includes(e.key)) return;
+      e.preventDefault();
+      resize(e.key === 'Home' ? fallback : widths[th.cellIndex] + (e.key === 'ArrowLeft' ? -8 : 8),true);
+    };
+    return width;
+  });
+  function layout() {
+    if (aggregate) table.classList.add('custom-widths');
+    const total = widths.reduce((a,b) => a+b,0);
+    table.classList.toggle('fit-screen',fit);
+    headers.forEach((cell,i) => cell.style.width = fit ? (100 * widths[i] / total) + '%' : widths[i] + 'px');
+    table.style.width = fit ? '100%' : total + 'px';
+  }
+  if (fit || !aggregate || widths.some((w,i) => w !== defaults[i])) layout();
+}
+
+function renderDeadlineDetailsTable(docs, section, settings = deadlineViewSettings, closed = deadlineCollapsedGroups) {
+  const report = section === 'Registrars' || section === 'Executors';
+  const fields = settings.table.fields;
+  const sorted = deadlineSortedDocs(docs || [], 'table', settings);
   const row = d => {
-    const item = deadlineCheckAndActions(d, section);
-    return `<tr class="doc-card ${item.checked ? 'selected-doc' : ''}" data-card-alert-id="${item.id}"><td>${item.check}</td>${fields.map(key => `<td class="deadline-column-${key}">${key === 'document' ? deadlineDocLink(d) : key === 'actions' ? item.actions : deadlineFieldHtml(key, d)}</td>`).join('')}</tr>`;
+    const item = report ? {id:escapeHtml(getDocumentId(d)),check:null} : deadlineCheckAndActions(d, section);
+    return `<tr class="doc-card ${item.checked ? 'selected-doc' : ''}" data-card-alert-id="${item.id}">${report ? '' : '<td>'+item.check+'</td>'}${fields.map(key => `<td class="deadline-column-${key}">${key === 'document' ? deadlineDocLink(d) : key === 'actions' ? item.actions : deadlineFieldHtml(key, d)}</td>`).join('')}</tr>`;
   };
-  const rows = deadlineGroupRows(sorted, deadlineViewSettings.table.groups, row);
-  const sortFields = new Set(['deadline', 'type', 'queue', 'origin']);
+  const rows = deadlineGroupRows(sorted, settings.table.groups, row, 0, [], closed, fields.length + (report ? 0 : 1));
+  const sortFields = report ? new Set(fields) : new Set(['deadline', 'type', 'queue', 'origin']);
   const headers = fields.map(key => {
     const label = escapeHtml(DEADLINE_FIELDS[key].label);
-    if (!sortFields.has(key)) return `<th scope="col" class="deadline-column-${key}">${label}</th>`;
-    const active = deadlineViewSettings.table.sort === key;
-    const direction = deadlineViewSettings.table.direction;
+    if (!sortFields.has(key)) return `<th scope="col" data-column="${key}" class="deadline-column-${key}">${label}</th>`;
+    const active = settings.table.sort === key;
+    const direction = settings.table.direction;
     const next = active && direction === 'asc' ? 'убыванию' : 'возрастанию';
-    return `<th scope="col" class="deadline-column-${key}"${active ? ` aria-sort="${direction === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" class="deadline-sort-button" data-deadline-sort="${key}" aria-label="${label}: сортировать по ${next}">${label}<span aria-hidden="true">${active ? (direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span></button></th>`;
+    return `<th scope="col" data-column="${key}" class="deadline-column-${key}"${active ? ` aria-sort="${direction === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" class="deadline-sort-button" data-deadline-sort="${key}" aria-label="${label}: сортировать по ${next}"><span class="sort-label">${label}</span><span aria-hidden="true">${active ? (direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span></button></th>`;
   }).join('');
-  return `<table class="deadline-details-table" aria-label="Список документов"><thead><tr><th scope="col">Выбор</th>${headers}</tr></thead><tbody>${rows || `<tr><td colspan="${1 + fields.length}">Документов не найдено.</td></tr>`}</tbody></table>`;
+  return `<table class="deadline-details-table" aria-label="Список документов"><thead><tr>${report ? '' : '<th scope="col" data-column="selection">Выбор</th>'}${headers}</tr></thead><tbody>${rows || `<tr><td colspan="${fields.length + (report ? 0 : 1)}">Документов не найдено.</td></tr>`}</tbody></table>`;
 }
 function renderDeadlineCardsList(docs, section) {
   if (!docs || !docs.length) return '<div class="deadline-card-empty">Документов не найдено.</div>';
@@ -1454,73 +1595,218 @@ function renderDeadlineCardsList(docs, section) {
     return `<div class="doc-card ${item.checked ? 'selected-doc' : ''}" data-card-alert-id="${item.id}"><div class="deadline-card-head">${item.check}</div><div class="doc-meta deadline-card-fields">${fields}</div></div>`;
   }).join('')}</div>`;
 }
-function deadlineSettingsMarkup() {
+function fitsScreen(name) {
+  try { return localStorage.getItem('sed.deadlines.layout.' + name) !== 'scroll'; } catch { return true; }
+}
+function saveSizing(name, fit) {
+  if (fitsScreen(name) === fit) return;
+  localStorage.setItem('sed.deadlines.layout.' + name, fit ? 'fit' : 'scroll');
+}
+function settingsGrip(key, enabled = true) {
+  return '<span aria-hidden="true" class="settings-grip"' +
+    (enabled ? ' data-grip="' + key + '" title="Перетащить для изменения порядка">⠿' : '>') + '</span>';
+}
+function rowPositions(host) {
+  return new Map([...host.querySelectorAll('[data-grip]')].map(grip =>
+    [grip.dataset.grip, grip.parentElement.getBoundingClientRect().top]));
+}
+function animateSettingsRows(host, before) {
+  if (!before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const grip of host.querySelectorAll('[data-grip]')) {
+    const row = grip.parentElement;
+    const dy = before.get(grip.dataset.grip) - row.getBoundingClientRect().top;
+    if (dy) row.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], {duration:180, easing:'ease-out'});
+  }
+}
+function bindSettingsDrag(host, getOrder, render) {
+  host.addEventListener('pointerdown', event => {
+    const grip = event.target.closest('[data-grip]');
+    if (!grip || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    const row = grip.parentElement;
+    const rows = [...row.parentElement.querySelectorAll('[data-grip]')].map(g => g.parentElement);
+    const start = rows.indexOf(row);
+    const scroller = row.closest('.deadline-settings-content');
+    const initialScroll = scroller.scrollTop;
+    const boxes = rows.map(r => r.getBoundingClientRect());
+    let target = start, y = event.clientY, frame;
+    grip.setPointerCapture(event.pointerId);
+    row.classList.add('settings-dragging');
+    function update() {
+      const area = scroller.getBoundingClientRect();
+      const last = scroller.scrollTop;
+      scroller.scrollTop += y < area.top + 24 ? -7 : y > area.bottom - 24 ? 7 : 0;
+      const delta = y - event.clientY + scroller.scrollTop - initialScroll;
+      const top = Math.max(boxes[0].top, Math.min(boxes.at(-1).top, boxes[start].top + delta));
+      target = boxes.reduce((best, box, i) => Math.abs(top-box.top) < Math.abs(top-boxes[best].top) ? i : best, 0);
+      rows.forEach((r, i) => {
+        const shift = i === start ? top-boxes[start].top :
+          i > start && i <= target ? -boxes[start].height :
+          i < start && i >= target ? boxes[start].height : 0;
+        r.style.transform = 'translateY(' + shift + 'px)';
+      });
+      if (last !== scroller.scrollTop) frame = requestAnimationFrame(update);
+    }
+    function move(e) {
+      if (e.pointerId !== event.pointerId) return;
+      y = e.clientY;
+      cancelAnimationFrame(frame);
+      update();
+    }
+    function finish(e) {
+      if (e.pointerId !== event.pointerId) return;
+      cancelAnimationFrame(frame);
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', finish);
+      grip.removeEventListener('lostpointercapture', finish);
+      const before = rowPositions(host);
+      rows.forEach(r => r.style.removeProperty('transform'));
+      row.classList.remove('settings-dragging');
+      if (e.type !== 'pointerup' || start === target || !grip.isConnected) return;
+      const order = getOrder();
+      const from = order.indexOf(grip.dataset.grip);
+      const to = order.indexOf(rows[target].querySelector('[data-grip]').dataset.grip);
+      if (from < 0 || to < 0) return;
+      order.splice(to, 0, order.splice(from, 1)[0]);
+      render();
+      animateSettingsRows(host, before);
+    }
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', finish);
+    grip.addEventListener('lostpointercapture', finish);
+  });
+}
+function deadlineSettingsMarkup(deadlineDraftSettings, deadlineSettingsTab, deadlineSettingsSearch, deadlineSettingsConflict, fitDocuments, report) {
   const view = deadlineDraftSettings.view;
   const cfg = deadlineDraftSettings[view];
   const groupTab = view === 'table' ? `<button type="button" data-settings-tab="groups" aria-pressed="${deadlineSettingsTab === 'groups'}">Группировка</button>` : '';
   let body;
   if (deadlineSettingsTab === 'fields') {
-    const keys = [...cfg.fields, ...Object.keys(DEADLINE_FIELDS).filter(k => !cfg.fields.includes(k))].filter(k => DEADLINE_FIELDS[k].label.toLocaleLowerCase('ru').includes(deadlineSettingsSearch.toLocaleLowerCase('ru')));
-    body = `<label class="deadline-settings-search">Поиск поля <input data-settings-search type="search" value="${escapeHtml(deadlineSettingsSearch)}"></label><p>Документ и действия доступны всегда. Отмеченные поля показаны в указанном порядке.</p><div class="deadline-settings-list">${keys.map(key => {
+    const keys = [...cfg.fields, ...Object.keys(DEADLINE_FIELDS).filter(k => !cfg.fields.includes(k) && (!report || k !== "actions"))].filter(k => DEADLINE_FIELDS[k].label.toLocaleLowerCase('ru').includes(deadlineSettingsSearch.toLocaleLowerCase('ru')));
+    body = `<fieldset class="table-sizing"><legend>Ширина таблицы</legend><label><input type="radio" name="documentSize" value="scroll" ${fitDocuments ? "" : "checked"} id="documentSizeScroll">Горизонтальная прокрутка</label><label><input type="radio" name="documentSize" value="fit" ${fitDocuments ? "checked" : ""} id="documentSizeFit">Вместить в экран</label></fieldset><label class="deadline-settings-search">Поиск поля <input data-settings-search type="search" value="${escapeHtml(deadlineSettingsSearch)}"></label><p>${report ? 'Документ доступен всегда.' : 'Документ и действия доступны всегда.'} Отмеченные поля показаны в указанном порядке.</p><div class="deadline-settings-list">${keys.map(key => {
       const index = cfg.fields.indexOf(key), on = index !== -1;
-      return `<div class="deadline-settings-row"><label><input type="checkbox" data-settings-field="${key}" ${on ? 'checked' : ''} ${key === 'document' || key === 'actions' ? 'disabled title="Обязательное поле"' : ''}> ${escapeHtml(DEADLINE_FIELDS[key].label)}</label><span>${on ? `<button type="button" data-field-move="${key}" data-direction="-1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вверх" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-field-move="${key}" data-direction="1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вниз" ${index === cfg.fields.length - 1 ? 'disabled' : ''}>↓</button>` : ''}</span></div>`;
+      return `<div class="deadline-settings-row">${settingsGrip(key,on)}<label><input type="checkbox" data-settings-field="${key}" ${on ? 'checked' : ''} ${key === 'document' || key === 'actions' ? 'disabled title="Обязательное поле"' : ''}> ${escapeHtml(DEADLINE_FIELDS[key].label)}</label><span>${on ? `<button type="button" data-field-move="${key}" data-direction="-1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вверх" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-field-move="${key}" data-direction="1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вниз" ${index === cfg.fields.length - 1 ? 'disabled' : ''}>↓</button>` : ''}</span></div>`;
     }).join('')}</div>`;
   } else if (deadlineSettingsTab === 'groups' && view === 'table') {
-    body = `<p>Порядок определяет вложенность групп. Сортировка действует внутри последней группы.</p><div class="deadline-settings-list">${cfg.groups.map((key, index) => `<div class="deadline-settings-row"><span>${index + 1}. ${escapeHtml(DEADLINE_FIELDS[key].label)}</span><span><button type="button" data-group-move="${key}" data-direction="-1" aria-label="Переместить выше" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-group-move="${key}" data-direction="1" aria-label="Переместить ниже" ${index === cfg.groups.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-group-remove="${key}" aria-label="Удалить ${escapeHtml(DEADLINE_FIELDS[key].label)}">×</button></span></div>`).join('') || '<p>Группировка не выбрана.</p>'}</div><label>Добавить группировку <select data-settings-add-group><option value="">Выберите поле</option>${DEADLINE_GROUP_FIELDS.filter(k => !cfg.groups.includes(k)).map(k => `<option value="${k}">${escapeHtml(DEADLINE_FIELDS[k].label)}</option>`).join('')}</select></label>`;
+    body = `<p>Порядок определяет вложенность групп. Сортировка действует внутри последней группы.</p><div class="deadline-settings-list">${cfg.groups.map((key, index) => `<div class="deadline-settings-row">${settingsGrip(key)}<span>${index + 1}. ${escapeHtml(DEADLINE_FIELDS[key].label)}</span><span><button type="button" data-group-move="${key}" data-direction="-1" aria-label="Переместить выше" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-group-move="${key}" data-direction="1" aria-label="Переместить ниже" ${index === cfg.groups.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-group-remove="${key}" aria-label="Удалить ${escapeHtml(DEADLINE_FIELDS[key].label)}">×</button></span></div>`).join('') || '<p>Группировка не выбрана.</p>'}</div><label>Добавить группировку <select data-settings-add-group><option value="">Выберите поле</option>${DEADLINE_GROUP_FIELDS.filter(k => !cfg.groups.includes(k)).map(k => `<option value="${k}">${escapeHtml(DEADLINE_FIELDS[k].label)}</option>`).join('')}</select></label>`;
   } else {
     body = `<label>Поле сортировки <select data-settings-sort>${Object.entries(DEADLINE_FIELDS).filter(([, f]) => !f.noSort).map(([k, f]) => `<option value="${k}" ${cfg.sort === k ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('')}</select></label><label>Направление <select data-settings-direction><option value="asc" ${cfg.direction === 'asc' ? 'selected' : ''}>По возрастанию</option><option value="desc" ${cfg.direction === 'desc' ? 'selected' : ''}>По убыванию</option></select></label><p>Пустые значения отображаются в конце.</p>`;
   }
   return `<div class="deadline-settings-backdrop"><section class="deadline-detail-settings" role="dialog" aria-modal="true" aria-labelledby="deadlineSettingsTitle"><div class="deadline-settings-head"><h2 id="deadlineSettingsTitle">Настройки ${view === 'table' ? 'таблицы' : 'карточек'}</h2><button type="button" data-settings-close aria-label="Закрыть">×</button></div><div class="deadline-settings-tabs" role="group" aria-label="Раздел настроек"><button type="button" data-settings-tab="fields" aria-pressed="${deadlineSettingsTab === 'fields'}">Поля</button>${groupTab}<button type="button" data-settings-tab="sort" aria-pressed="${deadlineSettingsTab === 'sort'}">Сортировка</button></div><div class="deadline-settings-content">${deadlineSettingsConflict ? '<p class="deadline-settings-conflict" role="status">Настройки изменились в другом окне. Можно применить свой черновик или <button type="button" data-settings-reload>загрузить сохранённые</button>.</p>' : ''}${body}</div><div class="deadline-settings-foot"><button type="button" class="btn btn-primary" data-settings-apply>Применить</button><button type="button" class="btn btn-ghost" data-settings-close>Отмена</button><button type="button" class="btn btn-ghost" data-settings-reset>Вернуть по умолчанию</button></div></section></div>`;
 }
-function renderDeadlineSettings() {
-  const host = document.getElementById('deadlineSettingsHost');
-  if (host) host.innerHTML = deadlineDraftSettings ? deadlineSettingsMarkup() : '';
-}
 function initDeadlineViewControls() {
   const widget = document.getElementById('widgetDeadlines');
   const toolbar = widget.querySelector('.assign-toolbar');
-  toolbar.insertAdjacentHTML('beforebegin', `<div class="deadline-view-toolbar"><span class="deadline-view-title"><strong>Документы</strong><button type="button" class="deadline-small-config" id="deadlineSettingsOpen" title="Поля, группировка и сортировка документов">Настройки</button></span></div>`);
+
+
+  toolbar.insertAdjacentHTML('beforebegin', '<div class="rg-tools" id="deadlineSlice"><span id="deadlineAggregateSelection" role="status"></span><button type="button" class="deadline-small-config" id="deadlineAggregateReset" hidden>Сбросить</button></div>');
   toolbar.insertAdjacentHTML('beforeend', '<div id="deadlineSelectExplanation" class="deadline-select-explanation" role="status"></div>');
   widget.insertAdjacentHTML('beforeend', '<div id="deadlineSettingsHost"></div>');
   const host = document.getElementById('deadlineSettingsHost');
+
+  initDocumentControls(false);
+}
+function initDocumentControls(report) {
+  const {prefix,rgCollapsed,readRgDetails,rgNormalize,rgDetailKey,rgDetailWidths,rgDetailDefaults}=report||{};
+  const widget = document.getElementById(report ? prefix+'Docs' : 'widgetDeadlines');
+  const list = document.getElementById(report ? prefix+'List' : 'listDeadline');
+  const host = document.getElementById(report ? prefix+'DocHost' : 'deadlineSettingsHost');
+  const closed = report ? rgCollapsed : deadlineCollapsedGroups;
+  const sizeName = report ? prefix+'Docs' : 'documents';
+  const readView = report ? readRgDetails : readDeadlineSettings;
+  const normalize = report ? rgNormalize : normalizeDeadlineSettings;
+  let settingsTrigger, deadlineDraftSettings=null, deadlineSettingsTab='fields', deadlineSettingsSearch='', deadlineSettingsConflict=false;
+  let fitDocuments=false, resetDocumentWidths=false;
+  let viewSettings=readView();
+  function saveView(){
+    if(report) localStorage.setItem(rgDetailKey,JSON.stringify(viewSettings));
+    else { deadlineViewSettings=viewSettings; saveDeadlineSettings(); }
+  }
+  function redraw(){
+    if(report)report.redraw(viewSettings);
+    else {deadlineViewSettings=viewSettings;renderDeadlinePanel();}
+  }
+function renderDeadlineSettings() {
+
+  if (!host) return;
+  const scroll = host.querySelector('.deadline-settings-content')?.scrollTop || 0;
+  host.innerHTML = deadlineDraftSettings ? deadlineSettingsMarkup(deadlineDraftSettings,deadlineSettingsTab,deadlineSettingsSearch,deadlineSettingsConflict,fitDocuments,report) : '';
+  const content = host.querySelector('.deadline-settings-content');
+  if (content) content.scrollTop = scroll;
+}
+
   widget.addEventListener('click', event => {
     const sortButton = event.target.closest('[data-deadline-sort]');
-    if (sortButton && ['deadline', 'type', 'queue', 'origin'].includes(sortButton.dataset.deadlineSort) && !deadlineDraftSettings) {
+    if (sortButton && (report || ['deadline', 'type', 'queue', 'origin'].includes(sortButton.dataset.deadlineSort)) && !deadlineDraftSettings) {
       const key = sortButton.dataset.deadlineSort;
-      deadlineViewSettings = readDeadlineSettings();
-      const table = deadlineViewSettings.table;
+      viewSettings = readView();
+      const table = viewSettings.table;
       table.direction = table.sort === key && table.direction === 'asc' ? 'desc' : 'asc';
       table.sort = key;
-      saveDeadlineSettings();
-      renderDeadlinePanel();
+      saveView();
+      redraw();
       widget.querySelector(`[data-deadline-sort="${key}"]`)?.focus();
       return;
     }
-    if (event.target.closest('#deadlineSettingsOpen')) {
-      document.querySelectorAll('#listDeadline .deadline-detail-value[open]').forEach(details => { details.open = false; });
-      deadlineViewSettings = readDeadlineSettings();
-      deadlineDraftSettings = normalizeDeadlineSettings(deadlineViewSettings); deadlineSettingsTab = 'fields'; deadlineSettingsSearch = ''; deadlineSettingsConflict = false; renderDeadlineSettings();
+    const trigger = event.target.closest(report ? '#'+prefix+'DocSettings' : '#detailGroupingOpen');
+    if (trigger) {
+      settingsTrigger = trigger;
+      list.querySelectorAll('.deadline-detail-value[open]').forEach(details => { details.open = false; });
+      viewSettings = readView();
+      fitDocuments = fitsScreen(sizeName); resetDocumentWidths = false; deadlineDraftSettings = normalize(viewSettings); deadlineSettingsTab = 'groups'; deadlineSettingsSearch = ''; deadlineSettingsConflict = false; renderDeadlineSettings();
       host.querySelector('[data-settings-close]').focus();
     }
-    const toggle = event.target.closest('[data-deadline-collapse]');
-    if (toggle) { const key = toggle.dataset.deadlineCollapse; if (deadlineCollapsedGroups.has(key)) deadlineCollapsedGroups.delete(key); else deadlineCollapsedGroups.add(key); renderDeadlinePanel(); const next = [...widget.querySelectorAll('[data-deadline-collapse]')].find(x => x.dataset.deadlineCollapse === key); if (next) next.focus(); }
+    const depthButton = event.target.closest('button[data-detail-depth]');
+    if (depthButton && !deadlineDraftSettings) {
+      const depth = Number(depthButton.dataset.detailDepth);
+      setDetailDepth(report ? report.visible : filteredDeadlineDocs, viewSettings.table.groups, depth, closed);
+      const getTable = () => widget.querySelector('.deadline-details-table');
+      animateTreeChange(getTable(), redraw, getTable);
+      widget.querySelector(`button[data-detail-depth="${depth}"]`)?.focus({preventScroll:true});
+      return;
+    }
+    const toggle = event.target.closest('[data-deadline-collapse]') ||
+      (!event.target.closest('button,a,input,select,textarea') &&
+        event.target.closest('.deadline-detail-group')?.querySelector('[data-deadline-collapse]'));
+    if (toggle) {
+      const key = toggle.dataset.deadlineCollapse;
+      toggleTreeBranch(toggle, closed, false);
+      animateTreeChange(toggle.closest('table'), redraw, () => widget.querySelector('.deadline-details-table'));
+      const next = [...widget.querySelectorAll('[data-deadline-collapse]')].find(x => x.dataset.deadlineCollapse === key);
+      next?.focus({ preventScroll: true });
+    }
   });
+  bindSettingsDrag(host, () => deadlineDraftSettings[deadlineDraftSettings.view][deadlineSettingsTab], renderDeadlineSettings);
   function discardDeadlineDraft() {
-    deadlineDraftSettings = null; deadlineViewSettings = readDeadlineSettings();
-    renderDeadlineSettings(); renderDeadlinePanel(); document.getElementById('deadlineSettingsOpen').focus();
+    deadlineDraftSettings = null; viewSettings = readView();
+    renderDeadlineSettings(); redraw(); settingsTrigger?.focus({ preventScroll: true });
   }
   host.addEventListener('click', event => {
     const el = event.target.closest('button'); if (!el || !deadlineDraftSettings) return;
+    if (el.closest('.obi-compact-select')) return;
     const cfg = deadlineDraftSettings[deadlineDraftSettings.view];
     if (el.hasAttribute('data-settings-close')) { discardDeadlineDraft(); return; }
     if (el.hasAttribute('data-settings-apply')) {
-      const draft = normalizeDeadlineSettings(deadlineDraftSettings);
-      const fresh = readDeadlineSettings(); fresh[draft.view] = draft[draft.view]; fresh.view = draft.view;
-      deadlineViewSettings = fresh; deadlineDraftSettings = null; saveDeadlineSettings(); renderDeadlineSettings(); renderDeadlinePanel(); document.getElementById('deadlineSettingsOpen').focus(); return;
+      saveSizing(sizeName, fitDocuments);
+      if (resetDocumentWidths) localStorage.removeItem(report ? rgDetailWidths : widthStorageKey);
+      const draft = normalize(deadlineDraftSettings);
+      const fresh = readView(); fresh[draft.view] = draft[draft.view]; fresh.view = draft.view;
+      const regroup = fresh.table.groups.join() !== viewSettings.table.groups.join();
+      if (regroup) closed.clear();
+      viewSettings = fresh;
+      deadlineDraftSettings = null;
+      saveView();
+      renderDeadlineSettings();
+      const getTable = () => widget.querySelector('.deadline-details-table');
+      if (regroup) animateTreeChange(getTable(), redraw, getTable);
+      else redraw();
+      settingsTrigger?.focus({ preventScroll: true });
+      return;
     }
-    if (el.hasAttribute('data-settings-reset')) { const defaults = deadlineDefaultSettings(); deadlineDraftSettings[deadlineDraftSettings.view] = defaults[deadlineDraftSettings.view]; }
-    if (el.hasAttribute('data-settings-reload')) { deadlineDraftSettings = readDeadlineSettings(); deadlineSettingsConflict = false; }
+    if (el.hasAttribute('data-settings-reset')) { fitDocuments = true; resetDocumentWidths = true; const defaults = (report ? rgDetailDefaults() : deadlineDefaultSettings()); deadlineDraftSettings[deadlineDraftSettings.view] = defaults[deadlineDraftSettings.view]; }
+    if (el.hasAttribute('data-settings-reload')) { fitDocuments = fitsScreen(sizeName); resetDocumentWidths = false; deadlineDraftSettings = readView(); deadlineSettingsConflict = false; }
     if (el.dataset.settingsTab) deadlineSettingsTab = el.dataset.settingsTab;
+    const before = (el.dataset.fieldMove || el.dataset.groupMove) && rowPositions(host);
     for (const [attribute, array] of [['fieldMove', cfg.fields], ['groupMove', cfg.groups]]) {
       if (!array || !el.dataset[attribute]) continue;
       const index = array.indexOf(el.dataset[attribute]), next = index + Number(el.dataset.direction);
@@ -1529,6 +1815,7 @@ function initDeadlineViewControls() {
     if (el.dataset.groupRemove) cfg.groups = cfg.groups.filter(k => k !== el.dataset.groupRemove);
     const focusSelector = el.dataset.fieldMove ? `[data-field-move="${el.dataset.fieldMove}"][data-direction="${el.dataset.direction}"]` : el.dataset.groupMove ? `[data-group-move="${el.dataset.groupMove}"][data-direction="${el.dataset.direction}"]` : el.dataset.settingsTab ? `[data-settings-tab="${el.dataset.settingsTab}"]` : '';
     renderDeadlineSettings();
+    animateSettingsRows(host, before);
     let next = focusSelector && host.querySelector(focusSelector);
     if (!next || next.disabled) next = el.dataset.fieldMove ? host.querySelector(`[data-field-move="${el.dataset.fieldMove}"]:not(:disabled)`) : el.dataset.groupMove ? host.querySelector(`[data-group-move="${el.dataset.groupMove}"]:not(:disabled)`) : el.dataset.groupRemove ? host.querySelector('[data-settings-add-group]') : null;
     (next || host.querySelector('[data-settings-tab]') || host.querySelector('[data-settings-close]'))?.focus();
@@ -1536,6 +1823,7 @@ function initDeadlineViewControls() {
   host.addEventListener('change', event => {
     if (!deadlineDraftSettings) return;
     const el = event.target, cfg = deadlineDraftSettings[deadlineDraftSettings.view];
+    if (el.name === 'documentSize') { fitDocuments = el.value === 'fit'; return; }
     if (el.dataset.settingsField) { const key = el.dataset.settingsField; if (el.checked && !cfg.fields.includes(key)) cfg.fields.push(key); else if (!el.checked) cfg.fields = cfg.fields.filter(k => k !== key); }
     if (el.hasAttribute('data-settings-add-group') && DEADLINE_GROUP_FIELDS.includes(el.value) && !cfg.groups.includes(el.value)) cfg.groups.push(el.value);
     if (el.hasAttribute('data-settings-sort') && Object.hasOwn(DEADLINE_FIELDS, el.value) && !DEADLINE_FIELDS[el.value].noSort) cfg.sort = el.value;
@@ -1549,8 +1837,8 @@ function initDeadlineViewControls() {
     if (event.key === 'Escape') { discardDeadlineDraft(); event.stopPropagation(); return; }
     if (event.key === 'Tab') { const controls = [...host.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')]; if (!controls.length) return; if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); } }
   });
-  window.addEventListener('storage', event => { if (event.key !== DEADLINE_VIEW_KEY) return; if (deadlineDraftSettings) { deadlineSettingsConflict = true; renderDeadlineSettings(); host.querySelector('[data-settings-reload]')?.focus(); } else { deadlineViewSettings = readDeadlineSettings(); renderDeadlinePanel(); } });
-  const list = document.getElementById('listDeadline');
+  window.addEventListener('storage', event => { if (event.key !== (report ? rgDetailKey : DEADLINE_VIEW_KEY)) return; if (deadlineDraftSettings) { deadlineSettingsConflict = true; renderDeadlineSettings(); host.querySelector('[data-settings-reload]')?.focus(); } else { viewSettings = readView(); redraw(); } });
+
   list.addEventListener('toggle', event => {
     if (!event.target.matches('.deadline-detail-value') || !event.target.open) return;
     list.querySelectorAll('.deadline-detail-value[open]').forEach(details => { if (details !== event.target) details.open = false; });
@@ -1566,8 +1854,8 @@ function initDeadlineViewControls() {
   });
 }
 // Animate only explicit hierarchy changes; data refreshes remain immediate.
-function animateTreeChange(table, update) {
-  const body = table?.querySelector('tbody');
+function animateTreeChange(table, update, currentTable = () => table) {
+  let body = table?.querySelector('tbody');
   if (!body || !Element.prototype.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches || body.rows.length > 600) {
     update();
     return;
@@ -1581,9 +1869,12 @@ function animateTreeChange(table, update) {
       if (personCell) person = personCell.getAttribute('data-usr');
       if (row.classList.contains('total-row')) { group = '__total__'; person = ''; }
       const aggregate = row.querySelector('button[data-aggregate-kind="row"]');
-      const base = aggregate ? 'aggregate:' + aggregate.getAttribute('data-path')
+      const detail = row.querySelector('[data-deadline-collapse]');
+      const base = row.dataset.rgPath || (detail ? 'detail:' + detail.dataset.deadlineCollapse
+        : row.hasAttribute('data-card-alert-id') ? 'doc:' + row.dataset.cardAlertId
+        : aggregate ? 'aggregate:' + aggregate.getAttribute('data-path')
         : groupCell ? 'group:' + group : personCell ? 'person:' + person
-        : [group, person, row.className, row.cells[0]?.textContent.trim()].join('\u0000');
+        : [group, person, row.className, row.cells[0]?.textContent.trim()].join('\u0000'));
       const index = occurrences.get(base) || 0;
       occurrences.set(base, index + 1);
       result.set(base + '\u0000' + index, row);
@@ -1593,7 +1884,9 @@ function animateTreeChange(table, update) {
   const before = new Map();
   rowsByKey().forEach((row, key) => before.set(key, row.getBoundingClientRect()));
   update();
-  if (body.rows.length > 600) return;
+  // The documents panel replaces its table, while the summary keeps its tbody.
+  body = currentTable()?.querySelector('tbody');
+  if (!body || body.rows.length > 600) return;
   const duration = 180, easing = 'cubic-bezier(.2, 0, 0, 1)';
   rowsByKey().forEach((row, key) => {
     const rect = row.getBoundingClientRect();
@@ -1609,7 +1902,7 @@ function animateTreeChange(table, update) {
     }
   });
 }
-function renderDeadlineAggregate(docs, ready, message, incomplete) {
+function renderDeadlineAggregate(docs, ready, message, incomplete, size = docs.length, period = 'За весь период') {
   const table = document.getElementById('deadlineAggregateTable');
   const thead = table.querySelector('thead');
   const tbody = table.querySelector('tbody');
@@ -1633,9 +1926,10 @@ function renderDeadlineAggregate(docs, ready, message, incomplete) {
     if (sameLabels.length < 2) return label;
     return label + ' (' + (!item.value ? 'нет значения' : item.value === label ? 'значение CRM' : item.value) + ')';
   };
-  selectionLabel.textContent = selection
-    ? (selection.path || []).map(selectionPathLabel).join(' → ') + (selection.day ? ((selection.path || []).length ? ' · ' : '') + (selection.day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(selection.day)) : '')
-    : '';
+  const pathTitle = selection?.path?.map(selectionPathLabel).join(' → ');
+  const range = selection?.day ? (selection.day === NO_DEADLINE ? 'Без срока' : formatYMDToRu(selection.day)) : period;
+  selectionLabel.textContent = !ready ? '' : (selection ? [pathTitle,range].filter(Boolean).join(' · ') : 'Все документы') + ' (' + size + ')';
+  document.getElementById('deadlineSlice').hidden = !ready;
 
   table.hidden = !ready || !docs.length;
   pagination.hidden = true;
@@ -1712,17 +2006,23 @@ function renderDeadlinePanel() {
     ? baseDocs.filter(doc => deadlineMatchesSelection(doc, selection))
     : baseDocs;
   const incomplete = overdue ? loadedOverdueIncomplete : loadedDueIncomplete;
-  renderDeadlineAggregate(baseDocs, ready, needsDate ? 'Выберите дату истечения срока.' : error, incomplete);
+  renderDeadlineAggregate(baseDocs, ready, needsDate ? 'Выберите дату истечения срока.' : error, incomplete, filteredDeadlineDocs.length, overdue ? 'Просроченные за весь период' : formatYMDToRu(targetDueYMD));
+  const summary = document.getElementById('deadlineAggregateTable');
+  if (!summary.hidden && summary.offsetWidth) bindColumnWidths(summary,true);
   const scope = document.querySelector('[data-period][aria-pressed="true"]').textContent;
   document.getElementById('deadlineSummaryScope').textContent = deadlinePeriod === 'custom' && targetDueYMD ? formatYMDToRu(targetDueYMD) : scope;
   const count = document.getElementById('deadlineCount');
   count.className = 'alert-pill ' + (overdue ? 'red' : 'amber');
-  count.textContent = ready ? filteredDeadlineDocs.length : (waiting && !needsDate ? '…' : '—');
+  count.textContent = ready ? baseDocs.length : (waiting && !needsDate ? '…' : '—');
+  const groupingLabel = document.getElementById('detailGroupingLabel');
+  if (groupingLabel) groupingLabel.innerHTML = detailDepthLinks(deadlineViewSettings.table.groups,
+    ready && !needsDate && !error && filteredDeadlineDocs.length > 0);
   const list = document.getElementById('listDeadline');
   if (needsDate || error) {
     list.textContent = needsDate ? 'Выберите дату истечения срока.' : error;
   } else {
     list.innerHTML = ready ? renderDeadlineDetailsTable(filteredDeadlineDocs, 'Deadline') : getSkCardsMarkup();
+    if (ready) bindColumnWidths(list.querySelector('.deadline-details-table'));
   }
   document.getElementById('btnCsvDeadline').disabled = !filteredDeadlineDocs.length;
   updateAssignToolbarState('Deadline');
@@ -1750,12 +2050,17 @@ function bindDeadlineFilterControls() {
   }
   function showConflict() { draftConflict = true; conflictMessage.hidden = false; conflictReload.hidden = false; applyButton.disabled = true; }
   function renderDraft(focusSelector = '') {
-    groupingList.innerHTML = draftLevels.map((key, index) => `<div class="deadline-settings-row"><span>${index + 1}. ${titles[key]}</span><span><button type="button" data-aggregate-move="${key}" data-direction="-1" aria-label="Переместить ${titles[key]} выше" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-aggregate-move="${key}" data-direction="1" aria-label="Переместить ${titles[key]} ниже" ${index === draftLevels.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-aggregate-remove="${key}" aria-label="Удалить ${titles[key]}">×</button></span></div>`).join('') || '<p>Группировка не выбрана.</p>';
+    groupingList.innerHTML = draftLevels.map((key, index) => `<div class="deadline-settings-row">${settingsGrip(key)}<span>${index + 1}. ${titles[key]}</span><span><button type="button" data-aggregate-move="${key}" data-direction="-1" aria-label="Переместить ${titles[key]} выше" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-aggregate-move="${key}" data-direction="1" aria-label="Переместить ${titles[key]} ниже" ${index === draftLevels.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-aggregate-remove="${key}" aria-label="Удалить ${titles[key]}">×</button></span></div>`).join('') || '<p>Группировка не выбрана.</p>';
     groupingAdd.innerHTML = '<option value="">Выберите поле</option>' + DEADLINE_AGGREGATE_FIELDS.filter(key => !draftLevels.includes(key)).map(key => `<option value="${key}">${titles[key]}</option>`).join('');
     groupingAdd.disabled = draftLevels.length === DEADLINE_AGGREGATE_FIELDS.length;
     if (focusSelector) { const next = groupingList.querySelector(focusSelector); (next && !next.disabled ? next : !groupingAdd.disabled ? groupingAdd : !applyButton.disabled ? applyButton : document.getElementById('deadlineAggregateClose')).focus(); }
   }
+  let resetSummaryWidths = false;
   function loadDraft() {
+    resetSummaryWidths = false;
+    const fit = fitsScreen('summary');
+    document.getElementById('summarySizeFit').checked = fit;
+    document.getElementById('summarySizeScroll').checked = !fit;
     draftBase = currentGrouping(); draftLevels = [draftBase.first, draftBase.second, draftBase.third].filter(Boolean);
     draftConflict = false; conflictMessage.hidden = true; conflictReload.hidden = true; applyButton.disabled = false;
     renderDraft();
@@ -1763,14 +2068,17 @@ function bindDeadlineFilterControls() {
   groupingConfig.addEventListener('toggle', () => {
     if (groupingConfig.open) { const stored = readDeadlineAggregateGrouping(); if (stored && setAppliedGrouping(stored)) renderDeadlinePanel(); loadDraft(); applyButton.focus(); }
   });
+  bindSettingsDrag(groupingList, () => draftLevels, renderDraft);
   groupingList.addEventListener('click', event => {
     const remove = event.target.closest('[data-aggregate-remove]');
     const move = event.target.closest('[data-aggregate-move]');
     if (remove) { draftLevels = draftLevels.filter(key => key !== remove.dataset.aggregateRemove); renderDraft(); groupingAdd.focus(); return; }
     if (move) {
+      const before = rowPositions(groupingList);
       const key = move.dataset.aggregateMove, index = draftLevels.indexOf(key), next = index + Number(move.dataset.direction);
       if (index >= 0 && next >= 0 && next < draftLevels.length) [draftLevels[index], draftLevels[next]] = [draftLevels[next], draftLevels[index]];
       renderDraft(`[data-aggregate-move="${key}"][data-direction="${move.dataset.direction}"]`);
+      animateSettingsRows(groupingList, before);
     }
   });
   groupingAdd.addEventListener('change', () => { const key = groupingAdd.value; if (DEADLINE_AGGREGATE_FIELDS.includes(key) && !draftLevels.includes(key)) draftLevels.push(key); renderDraft(); if (groupingAdd.disabled) (groupingList.querySelector?.(`[data-aggregate-remove="${key}"]`) || applyButton).focus(); else groupingAdd.focus(); });
@@ -1778,6 +2086,8 @@ function bindDeadlineFilterControls() {
     const stored = readDeadlineAggregateGrouping();
     if (stored && !sameGrouping(stored, draftBase)) { if (setAppliedGrouping(stored)) renderDeadlinePanel(); showConflict(); return; }
     if (draftConflict) return;
+    saveSizing('summary', document.getElementById('summarySizeFit').checked);
+    if (resetSummaryWidths) localStorage.removeItem(aggregateWidthKey);
     if (setAppliedGrouping({ first: draftLevels[0] || '', second: draftLevels[1] || '', third: draftLevels[2] || '' })) saveDeadlineAggregateGrouping();
     groupingConfig.open = false; renderDeadlinePanel(); groupingConfig.querySelector?.('summary')?.focus();
   });
@@ -1796,12 +2106,19 @@ function bindDeadlineFilterControls() {
     if (!groupingConfig.open) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeAggregateSettings(); return; }
     if (event.key !== 'Tab') return;
-    const controls = [...groupingConfig.querySelectorAll('section button:not(:disabled), section select:not(:disabled)')].filter(el => !el.hidden);
+    const controls = [...groupingConfig.querySelectorAll('section button:not(:disabled), section select:not(:disabled), section input:checked')].filter(el => !el.hidden);
     if (!controls.length) return;
     if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
     else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
   });
-  document.getElementById('deadlineAggregateDefaults').addEventListener('click', () => { draftLevels = ['type']; renderDraft(); groupingAdd.focus(); });
+  document.getElementById('deadlineAggregateDefaults').addEventListener('click', () => {
+    resetSummaryWidths = true;
+    document.getElementById('summarySizeFit').checked = true;
+    document.getElementById('summarySizeScroll').checked = false;
+    draftLevels = ['type'];
+    renderDraft();
+    groupingAdd.focus();
+  });
   document.getElementById('deadlineAggregateReset').addEventListener('click', () => {
     deadlineAggregateSelection = null;
     renderDeadlinePanel();
@@ -1846,13 +2163,15 @@ function bindDeadlineFilterControls() {
   });
   aggregateTable.addEventListener('pointerleave', clearAncestorHighlight);
   aggregateTable.addEventListener('click', event => {
-    const toggle = event.target.closest('button[data-aggregate-toggle]');
+    const toggle = event.target.closest('button[data-aggregate-toggle]') ||
+      (!event.target.closest('button,a,input,select,textarea') &&
+        event.target.closest('tbody tr')?.querySelector('button[data-aggregate-toggle]'));
     if (toggle && toggle.getAttribute('data-aggregate-toggle') != null) {
       const key = decodeURIComponent(toggle.getAttribute('data-aggregate-toggle'));
-      if (deadlineAggregateCollapsed.has(key)) deadlineAggregateCollapsed.delete(key); else deadlineAggregateCollapsed.add(key);
+      toggleTreeBranch(toggle, deadlineAggregateCollapsed, true);
       animateTreeChange(aggregateTable, renderDeadlinePanel);
       const replacement = Array.from(document.querySelectorAll('button[data-aggregate-toggle]')).find(item => item.getAttribute('data-aggregate-toggle') === toggle.getAttribute('data-aggregate-toggle'));
-      if (replacement) replacement.focus();
+      if (replacement) replacement.focus({preventScroll:true});
       return;
     }
     const button = event.target.closest('button[data-aggregate-kind]');
@@ -2904,6 +3223,415 @@ function setAllGroupsExpanded(state, expanded) {
   state.groupExpansion.clear();
 }
 
+const rgNames = {group:'Группа',person:'Регистратор',type:'Тип документа'};
+const rgValues = {group:getCreatorGroup,person:getCreatorLabel,type:getDocType};
+const rgKey = 'sed.registrars.view.v1';
+const rgWidths = 'sed.registrars.widths.v1';
+const rgDefault = () => ({levels:Object.keys(rgNames),sort:'total',desc:true,breakdown:false,marks:false});
+function readRgView() {
+  try {
+    const view = JSON.parse(localStorage.getItem(rgKey));
+    if (Array.isArray(view?.levels) && new Set(view.levels).size === view.levels.length &&
+        view.levels.every(k=>Object.hasOwn(rgNames,k))) return {...rgDefault(),...view};
+  } catch {}
+  return rgDefault();
+}
+let rgView = readRgView();
+const rgOpen = new Set(), rgTypes = new Set();
+const rgEl = id => document.getElementById('rg'+id);
+function rgSave() { localStorage.setItem(rgKey,JSON.stringify(rgView)); }
+function rgCloseBranch(key) {
+  for (const set of [rgOpen,rgTypes]) {
+    for (const path of set) if (path === key || path.startsWith(key+'/')) set.delete(path);
+  }
+}
+function rgPath(key,value) { return key + '/' + encodeURIComponent(value); }
+function rgExpand(depth) {
+  rgOpen.clear(); rgTypes.clear();
+  for (const doc of STATE.registrars.docs) {
+    let path = '';
+    for (const key of rgView.levels.slice(0,depth)) {
+      path = rgPath(path,rgValues[key](doc));
+      rgOpen.add(path);
+    }
+  }
+}
+function rgUpdate() {
+  animateTreeChange(rgEl('Table'),()=>renderWidgetTable('registrars'));
+}
+function initRegistrars() {
+  const panel = rgEl('TableSettings'), list = rgEl('Levels'), add = rgEl('Add');
+  let draft, reset;
+  function paint() {
+    list.innerHTML = draft.map((k,i)=>`<div class="deadline-settings-row">${settingsGrip(k)}<span>${i+1}. ${rgNames[k]}</span><span>
+      <button data-up="${k}" aria-label="Переместить ${rgNames[k]} вверх" ${i===0?'disabled':''}>↑</button>
+      <button data-down="${k}" aria-label="Переместить ${rgNames[k]} вниз" ${i===draft.length-1?'disabled':''}>↓</button>
+      <button data-remove="${k}" aria-label="Удалить ${rgNames[k]}">×</button></span></div>`).join('');
+    add.innerHTML='<option value="">Выберите поле</option>'+Object.keys(rgNames).filter(k=>!draft.includes(k)).map(k=>`<option value="${k}">${rgNames[k]}</option>`).join('');
+    add.disabled=draft.length===3;
+  }
+  bindSettingsDrag(list,()=>draft,paint);
+  list.onclick=e=>{
+    const b=e.target.closest('button');
+    if (!b) return;
+    const k=b.dataset.up || b.dataset.down || b.dataset.remove;
+    const i=draft.indexOf(k), before=rowPositions(list);
+    draft.splice(i,1);
+    if (!b.dataset.remove) draft.splice(i+(b.dataset.up?-1:1),0,k);
+    paint(); animateSettingsRows(list,before);
+    (list.querySelector(`[data-up="${k}"]:enabled,[data-down="${k}"]:enabled`) || add).focus();
+  };
+  add.onchange=()=>{if(add.value) draft.push(add.value);paint();};
+  rgEl('Configure').onclick=()=>{
+    draft=[...rgView.levels];reset=false;
+    rgEl('ShowStatuses').checked=rgEl('Table').dataset.statusVisible==='true';
+    rgEl(fitsScreen('registrars')?'Fit':'Scroll').checked=true;
+    paint();panel.showModal();
+  };
+  panel.querySelectorAll('[data-rg-close]').forEach(b=>b.onclick=()=>panel.close());
+  rgEl('Defaults').onclick=()=>{
+    reset=true;draft=rgDefault().levels;rgEl('Fit').checked=true;
+    rgEl('ShowStatuses').checked=false;paint();
+  };
+  rgEl('Apply').onclick=()=>{
+    if(reset || draft.join()!==rgView.levels.join()) { rgExpand(0); registrarDetails.clear(); }
+    if(reset){rgView=rgDefault();localStorage.removeItem(rgWidths);}
+    rgView.levels=draft;rgSave();
+    saveSizing('registrars',rgEl('Fit').checked);
+    rgEl('ShowStatuses').dispatchEvent(new Event('change'));
+    panel.close();rgUpdate();
+  };
+  rgEl('Depth').onclick=e=>{
+    const b=e.target.closest('[data-rg-depth]');
+    if(!b)return;
+    const depth=Number(b.dataset.rgDepth);
+    rgExpand(depth);rgUpdate();
+    rgEl('Depth').querySelectorAll('button')[depth]?.focus({preventScroll:true});
+  };
+  rgEl('Table').addEventListener('click',e=>{
+    if(e.target.closest('.document-separator,[data-copy-upn],[data-chatzone-link],a'))return;
+    const drill=e.target.closest('[data-drill]');
+    const sort=e.target.closest('[data-rg-sort]');
+    const toggle=e.target.closest('[data-rg-toggle]');
+    const types=e.target.closest('[data-rg-types]');
+    const row=e.target.closest('tr[data-rg-branch]');
+    if(!drill && !sort && !toggle && !types && !row)return;
+    e.stopImmediatePropagation();
+    if(drill){const item=drillStore.get(drill.dataset.drill);
+      registrarDetails.select(item);
+      rgEl('Docs').scrollIntoView({block:'start'});return;}
+    if(sort){
+      const k=sort.dataset.rgSort;
+      rgView.desc=rgView.sort===k?!rgView.desc:k!=='label';
+      rgView.sort=k;rgSave();
+    }else if(toggle){
+      const k=toggle.dataset.rgToggle;
+      rgView[k]=!rgView[k];
+      if(!rgView[k]){
+        if(k==='breakdown') rgView.marks=false;
+        if(rgView.sort.startsWith('mark:') || (k==='breakdown' && ['with','without'].includes(rgView.sort))) rgView.sort='total';
+      }
+      rgSave();
+    }else if(types){
+      const k=types.dataset.rgTypes;
+      if(rgTypes.has(k))rgTypes.delete(k);else rgTypes.add(k);
+    }else{
+      const k=row.dataset.rgBranch;
+      if(rgOpen.has(k)||rgTypes.has(k))rgCloseBranch(k);else rgOpen.add(k);
+    }
+    const focus=sort||toggle||types||row.querySelector('button');
+    const id=focus.id;
+    rgUpdate();
+    document.getElementById(id)?.focus({preventScroll:true});
+  });
+}
+function renderRegistrars(docs,dateRu) {
+  const st=STATE.registrars, table=rgEl('Table'), levels=rgView.levels;
+  for(const [id,item] of drillStore)if(item.mode==='registrars')drillStore.delete(id);
+  const marks=new Map();
+  for(const d of docs) for(const m of getMarksArray(d)) marks.set(m,(marks.get(m)||0)+1);
+  const names=[...marks.keys()].sort((a,b)=>marks.get(b)-marks.get(a));
+  rgEl('SysTotal').textContent=docs.length;
+  rgEl('SysGroups').textContent=new Set(docs.map(getCreatorGroup)).size;
+  rgEl('SysUsers').textContent=new Set(docs.map(getCreatorLabel)).size;
+  rgEl('SysMarksCount').textContent=names.length;
+  rgEl('Depth').innerHTML=levels.map((k,i)=>`<button class="deadline-level-link" data-rg-depth="${i}" ${!docs.length||levels.length===1?'disabled':''}>${rgNames[k]}</button>`).join(' → ')||'Без группировки';
+  const columns=[['label',levels.map(k=>rgNames[k]).join(' / ')||'Документы'],['total','Всего документов','breakdown']];
+  if(rgView.breakdown){
+    columns.push(['without','Без метки'],['with','С метками','marks']);
+    if(rgView.marks)for(const m of names)columns.push(['mark:'+m,m]);
+  }
+  const sort=columns.some(([k])=>k===rgView.sort)?rgView.sort:'total';
+  table.tHead.innerHTML='<tr>'+columns.map(([key,title,toggle],i)=>{
+    const active=key===sort, label=escapeHtml(title);
+    const arrow=active?(rgView.desc?'↓':'↑'):'↕';
+    const extra=toggle?`<button id="rgToggle${i}" class="rg-extra" data-rg-toggle="${toggle}" aria-expanded="${rgView[toggle]}" aria-label="${toggle==='marks'?'Разбивка по меткам':'Детализация количества документов'}" title="${toggle==='marks'?'Разбивка по меткам':'Детализация количества документов'}">${rgView[toggle]?'−':'+'}</button>`:'';
+    return `<th scope="col" data-column="${escapeHtml(key)}" title="${label}" ${active?'aria-sort="'+(rgView.desc?'descending':'ascending')+'"':''}><div class="rg-head"><button id="rgSort${i}" class="deadline-sort-button" data-rg-sort="${escapeHtml(key)}" aria-label="Сортировать по столбцу «${label}»"><span class="sort-label">${label}</span><span aria-hidden="true">${arrow}</span></button>${extra}</div></th>`;
+  }).join('')+'</tr>';
+  const csv=[];
+  function bucket(items) {
+    const data=new Map([['total',items],['with',[]],['without',[]]]);
+    for(const doc of items){
+      const tags=getMarksArray(doc);
+      data.get(tags.length?'with':'without').push(doc);
+      for(const tag of tags){
+        const id='mark:'+tag;
+        if(!data.has(id))data.set(id,[]);
+        data.get(id).push(doc);
+      }
+    }
+    return data;
+  }
+  function line(label,values,items,key,depth,path,branch,total=false) {
+    const expanded=rgOpen.has(path)||rgTypes.has(path);
+    const doc=items[0], person=values.person;
+    const status=person?getPersonStatusRender(getPersonStatusInfoByMode(doc,'registrars'),st.fetchedAt,person):null;
+    const actions=key==='person'?status.html+buildPersonActionButtonsHtml(getCreatorUpn(doc)):'';
+    const title=total?'Итого за '+dateRu:Object.values(values).join(' · ');
+    const data=bucket(items);
+    const out={'Актуально_На':formatDateTimeWithSecRu(st.fetchedAt),[st.dateColName]:dateRu,'Группа':total?'ВСЕ ГРУППЫ':values.group||'','Регистратор':total?'ОБЩИЙ ИТОГ':person||'[ИТОГО ПО ГРУППЕ]','Логин_UPN':person?getCreatorUpn(doc):'','Текущий_Статус':status?.text||'','Тип_Документа':values.type||'ВСЕ ТИПЫ','Всего':items.length,'Без_Метки':data.get('without').length,'С_Меткой_Всего':data.get('with').length};
+    for(const m of names)out['Метка: '+m]=data.get('mark:'+m)?.length||0;
+    csv.push(out);
+    const disclosure=branch?`<button class="obi-row-disclosure" id="rgBranch${path}" aria-expanded="${expanded}" aria-label="${expanded?'Свернуть':'Раскрыть'} ${escapeHtml(label)}"></button>`:'<span class="rg-space"></span>';
+    const quick=total|| (key==='group' && branch && !values.type && levels[depth+1]!=='type');
+    const shortcut=quick?`<button class="tree-detail-control" id="rgTypes${path}" data-rg-types="${path}" title="По типам документов" aria-label="По типам документов" aria-expanded="${rgTypes.has(path)}">${DOC_ICON_SVG}</button>`:'';
+    const cells=columns.slice(1).map(([k,name])=>makeDrillCell(data.get(k)||[],title,name+' за '+dateRu,'registrars')).join('');
+    const badge=key==='group'&&!person?`<span class="grp-badge">${new Set(items.map(getCreatorLabel)).size}</span>`:'';
+    return `<tr data-rg-path="${path}" ${branch?'data-rg-branch="'+path+'"':''} class="${total?'total-row':depth===0?'group-row':''}"><td><div class="rg-line">${'<span class="rg-guide"></span>'.repeat(depth)}${total?'':disclosure}<span class="rg-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>${badge}${actions}${shortcut}</div></td>${cells}</tr>`;
+  }
+  function tree(items,depth=0,values={},parent='',typesOnly=false) {
+    const key=typesOnly?'type':levels[depth];
+    if(!key)return '';
+    const groups=new Map();
+    for(const doc of items){
+      const name=rgValues[key](doc);
+      if(!groups.has(name))groups.set(name,[]);
+      groups.get(name).push(doc);
+    }
+    const rows=[...groups].map(([label,items])=>({label,items,count:sort==='total'?items.length:sort==='label'?0:bucket(items).get(sort)?.length||0}));
+    rows.sort((a,b)=>(rgView.desc?-1:1)*(sort==='label'?a.label.localeCompare(b.label,'ru'):a.count-b.count));
+    return rows.map(({label,items})=>{
+      const path=rgPath(parent,label), next={...values,[key]:label}, branch=!typesOnly && depth+1<levels.length;
+      let html=line(label,next,items,key,depth,path,branch);
+      if(branch && rgTypes.has(path))html+=tree(items,depth+1,next,path+'/types',true);
+      if(branch && rgOpen.has(path))html+=tree(items,depth+1,next,path);
+      return html;
+    }).join('');
+  }
+  let html='';
+  if(docs.length){
+    html=tree(docs)+line('Итого за '+dateRu,{},docs,null,0,'total',false,true);
+    if(rgTypes.has('total'))html+=tree(docs,1,{},'total',true);
+  }else html=`<tr><td colspan="${columns.length}">За ${dateRu} документов по выбранным фильтрам не найдено.</td></tr>`;
+  table.tBodies[0].innerHTML=html;
+  for(const cell of table.querySelectorAll('[data-drill]')){
+    const row=cell.closest('tr');
+    const item=drillStore.get(cell.dataset.drill);
+    item.sliceKey=JSON.stringify([row.dataset.rgPath, columns[cell.closest('td').cellIndex][0]]);
+    cell.title='Показать документы под сводкой';
+    cell.setAttribute('aria-label',item.title+' · '+item.sub+' ('+item.docs.length+')');
+    cell.tabIndex=0;cell.setAttribute('role','button');
+    cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click();}};
+  }
+  st.lastExportRows=csv;
+  rgEl('BtnCsv').disabled=!docs.length;
+  showSkeleton('rg',false);
+  bindColumnWidths(table);
+  registrarDetails.update(docs);
+}
+
+function createReportDetails(prefix,mode){
+let previousSources=[];
+const rgEl=id=>document.getElementById(prefix+id);
+const rgDetailKey='sed.'+mode+'.details.v1';
+const rgDetailWidths='sed.'+mode+'.details.widths.v1';
+function rgDetailDefaults(){
+  const cfg=deadlineDefaultSettings();
+  cfg.table={fields:['document','created','creator','type','heading','queue','origin','status','marks'],groups:[],sort:'created',direction:'desc'};
+  if(prefix==='ex') cfg.table.fields=['document','type','operator','status','queue','created','deadline','creator','marks'];
+  return cfg;
+}
+function rgNormalize(input){
+  if(!input?.table)return rgDetailDefaults();
+  const cfg=normalizeDeadlineSettings(input);
+  cfg.table.fields=cfg.table.fields.filter(k=>k!=='actions');
+  return cfg;
+}
+function readRgDetails(){
+  try{return rgNormalize(JSON.parse(localStorage.getItem(rgDetailKey)));}catch{return rgDetailDefaults();}
+}
+let rgDetails=readRgDetails(), rgSubset=null, rgSlot=null, rgFiltered=[], rgVisible=[];
+const rgCollapsed=new Set();
+function selectRgSlice(item){
+  rgSubset=item;rgSlot=null;
+  rgEl('Search').value='';
+  renderRgDocs();
+}
+function renderRgDocs(){
+  const docs=rgSubset?.docs||rgFiltered;
+  const query=rgEl('Search').value.trim().toLowerCase();
+  const requests=!!docs[0]?.isInternalRequest;
+  rgVisible=docs.filter(d=>(rgSlot===null||getDocSlotIndex(d,mode)===rgSlot)&&(!query||
+    [d.documentName,d.internalRequestId,d.categoryName,d.isInternalRequest?getInternalRequestTheme(d):'',getDocumentId(d),d.ticket?.id,getCreatorLabel(d),getOperatorLabel(d),getDocType(d),d.correspondent?.fullName,...getMarksArray(d)].join(' ').toLowerCase().includes(query)));
+  rgEl('Slice').textContent=(rgSubset?[rgSubset.title,rgSubset.sub].join(' · '):prefix==='ex'?'Закрытые документы за '+formatYMDToRu(exEl('Date').value):'Все документы')+' ('+rgVisible.length+')';
+  rgEl('DocCsv').disabled=!rgVisible.length;
+  rgEl('Clear').hidden=!rgSubset&&!query&&rgSlot===null;
+  rgEl('DocDepth').innerHTML=detailDepthLinks(rgDetails.table.groups,!!rgVisible.length).replaceAll('listDeadline',prefix+'List').replace('Все документы',requests?'Все запросы':'Все документы');
+  const list=rgEl('List');
+  list.innerHTML=renderDeadlineDetailsTable(rgVisible,prefix==='ex'?'Executors':'Registrars',rgDetails,rgCollapsed);
+  if(requests){
+    for(const [field,title] of [['document','Запрос'],['type','Категория / Тема']]){
+      const label=list.querySelector('th.deadline-column-'+field+' .sort-label');
+      if(label)label.textContent=title;
+    }
+  }
+  bindColumnWidths(list.querySelector('table'));
+  renderActivityAnalytics(docs,mode,prefix,rgSlot);
+  for(const btn of rgEl('Table').querySelectorAll('[data-drill]')){
+    const item=drillStore.get(btn.dataset.drill);
+    btn.setAttribute('aria-pressed',String(!!rgSubset && item?.sliceKey===rgSubset.sliceKey));
+  }
+}
+function initRgDocs(){
+  rgEl('DocCsv').onclick=()=>exportReportList(deadlineSortedDocs(rgVisible,'table',rgDetails),mode);
+  rgEl('Clear').onclick=()=>selectRgSlice(null);
+  rgEl('Search').oninput=renderRgDocs;
+  rgEl('actChartBars').onclick=e=>{
+    const bar=e.target.closest('[data-slot]');
+    if(!bar)return;
+    const slot=Number(bar.dataset.slot);
+    rgSlot=rgSlot===slot?null:slot;renderRgDocs();
+  };
+  rgEl('btnClearSlotFilter').onclick=()=>{rgSlot=null;renderRgDocs();};
+  initDocumentControls({prefix,rgCollapsed,readRgDetails,rgNormalize,rgDetailKey,rgDetailWidths,rgDetailDefaults,
+    get visible(){return rgVisible;},redraw(view){rgDetails=view;renderRgDocs();}});
+}
+return {init:initRgDocs,clear(){rgSubset=null;rgSlot=null;},
+  select(item){selectRgSlice(rgSubset && item.sliceKey===rgSubset.sliceKey?null:item);},
+  update(docs,extra=[]){
+    const sources=[docs,...extra];
+    const changed=sources.some((items,i)=>items.length!==previousSources[i]?.length || items.some((doc,j)=>doc!==previousSources[i][j]));
+    previousSources=sources;
+    rgFiltered=docs;
+    if(changed)selectRgSlice(null);else renderRgDocs();
+  }};
+}
+const registrarDetails=createReportDetails('rg','registrars');
+const executorDetails=createReportDetails('ex','executors');
+
+const exWidths='sed.executors.widths.v1';
+const exViewKey='sed.executors.summary.v1';
+const exEl=id=>document.getElementById('ex'+id);
+let exSort='activity', exDesc=true;
+function saveExecutorView(){
+  const st=STATE.executors;
+  localStorage.setItem(exViewKey,JSON.stringify({sort:exSort,desc:exDesc,breakdown:st.isTotalsBreakdownExpanded,marks:st.isMarksExpanded}));
+}
+function initExecutorSummary(){
+  const st=STATE.executors, dialog=exEl('TableSettings');
+  try{
+    const view=JSON.parse(localStorage.getItem(exViewKey));
+    if(view){
+      exSort=view.sort||'activity';exDesc=view.desc!==false;
+      st.isTotalsBreakdownExpanded=!!view.breakdown;st.isMarksExpanded=!!view.marks;
+    }
+  }catch{}
+  let reset=false;
+  function sync(){
+    exEl('ShowMarks').disabled=!exEl('ShowBreakdown').checked;
+    if(exEl('ShowMarks').disabled)exEl('ShowMarks').checked=false;
+  }
+  exEl('ShowBreakdown').onchange=sync;
+  exEl('Configure').onclick=()=>{
+    reset=false;
+    exEl(fitsScreen('executors')?'Fit':'Scroll').checked=true;
+    exEl('ShowStatuses').checked=exEl('Table').dataset.statusVisible==='true';
+    exEl('ShowBreakdown').checked=st.isTotalsBreakdownExpanded;
+    exEl('ShowMarks').checked=st.isMarksExpanded;
+    sync();dialog.showModal();
+  };
+  dialog.querySelectorAll('[data-ex-close]').forEach(b=>b.onclick=()=>dialog.close());
+  exEl('Defaults').onclick=()=>{
+    reset=true;exEl('Fit').checked=true;
+    exEl('ShowStatuses').checked=false;exEl('ShowBreakdown').checked=false;sync();
+  };
+  exEl('Apply').onclick=()=>{
+    saveSizing('executors',exEl('Fit').checked);
+    if(reset){localStorage.removeItem(exWidths);exSort='activity';exDesc=true;}
+    st.isTotalsBreakdownExpanded=exEl('ShowBreakdown').checked;
+    st.isMarksExpanded=exEl('ShowMarks').checked;
+    exEl('ShowStatuses').dispatchEvent(new Event('change'));
+    saveExecutorView();dialog.close();renderWidgetTable('executors');
+  };
+}
+function executorColumns(st,marks){
+  const cols=[['name','Группа / Исполнитель'],['work','В работе'],['hold','На удержании'],['closed','Закрыто'],['total','Всего документов','breakdown']];
+  if(st.isTotalsBreakdownExpanded){
+    cols.push(['without','Без метки'],['with','С метками','marks']);
+    if(st.isMarksExpanded)for(const m of marks)cols.push(['mark:'+m,m]);
+  }
+  return cols;
+}
+function compareExecutors(a,b){
+  const value=item=>{
+    switch(exSort){
+      case 'name':return item.groupName||item.person||'';
+      case 'work':return item.assigned.length+item.internalRequestsInWork.length;
+      case 'hold':return item.onHold.length+item.internalRequestsOnHold.length;
+      case 'closed':return item.all.length+item.internalRequests.length;
+      case 'total':return item.all.length;
+      case 'without':return item.noMark.length;
+      case 'with':return item.withMarks.length;
+      default:return exSort.startsWith('mark:')?(item.byMark[exSort.slice(5)]||[]).length:
+        item.all.length+item.assigned.length+item.onHold.length+item.internalRequests.length+item.internalRequestsInWork.length+item.internalRequestsOnHold.length;
+    }
+  };
+  return (exDesc?-1:1)*(exSort==='name'?value(a).localeCompare(value(b),'ru'):value(a)-value(b));
+}
+function executorHead(columns,st,date){
+  return '<tr>'+columns.map(([key,title,toggle],i)=>{
+    const active=exSort===key, label=escapeHtml(title);
+    const expanded=toggle==='marks'?st.isMarksExpanded:st.isTotalsBreakdownExpanded;
+    const hint=i===1||i===2?'Снимок очередей · документы / запросы':i===3?'За '+date+' · документы / запросы':i===4?'Закрытые документы за '+date:title;
+    const extra=toggle?`<button type="button" class="rg-extra report-header-control" ${toggle==='marks'?'data-toggle-marks="executors"':'data-toggle-breakdown'} aria-expanded="${expanded}" aria-label="${toggle==='marks'?'Разбивка по меткам':'Детализация количества документов'}">${expanded?'−':'+'}</button>`:'';
+    return `<th scope="col" data-column="${escapeHtml(key)}" title="${escapeHtml(hint)}" ${active?'aria-sort="'+(exDesc?'descending':'ascending')+'"':''}><div class="rg-head"><button type="button" class="deadline-sort-button" data-ex-sort="${escapeHtml(key)}" aria-label="Сортировать по столбцу «${label}»"><span class="sort-label">${label}</span><span aria-hidden="true">${active?(exDesc?'↓':'↑'):'↕'}</span></button>${extra}</div></th>`;
+  }).join('')+'</tr>';
+}
+function finishExecutorTable(columns,filtered,date,sources){
+  const table=exEl('Table');
+  bindColumnWidths(table);
+  for(const button of exEl('Depth').querySelectorAll('button'))button.disabled=!table.querySelector('[data-grp]');
+  let group='',person='';
+  for(const row of table.tBodies[0].rows){
+    if(row.classList.contains('group-row')){group=row.querySelector('[data-grp]').dataset.grp;person='';}
+    if(row.classList.contains('operator-row'))person=row.querySelector('.operator-name').title;
+    if(row.classList.contains('total-row')){group='';person='';}
+    if(row.classList.contains('tree-depth-1'))person='';
+    row.dataset.context=[group,person].filter(Boolean).join(' → ');
+  }
+  for(const cell of table.querySelectorAll('[data-drill]')){
+    const item=drillStore.get(cell.dataset.drill), index=cell.closest('td').cellIndex;
+    const [key,label]=columns[index], requests=item.docs[0]?.isInternalRequest;
+    const type=requests?'Внутренние запросы':'Документы';
+    const row=cell.closest('tr');
+    const context=row.dataset.context;
+    item.sliceKey=JSON.stringify([context,item.title,item.sub,key,type]);
+    const queue=index===1||index===2;
+    const period=queue?'снимок очередей '+formatDateTimeWithSecRu(executorQueues.fetchedAt):'за '+date;
+    if(context){
+      const detail=row.classList.contains('doctype-row')?row.cells[0].title:'';
+      item.title=[context,detail].filter(Boolean).join(' → ');
+    } else item.title=item.title.replace(/^Группа: /,'');
+    item.sub=(key==='total'?'Закрытые документы':label+' · '+type)+' · '+period;
+    if(cell.tagName!=='BUTTON'){
+      cell.tabIndex=0;cell.setAttribute('role','button');
+      cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click();}};
+    }
+    cell.title='Показать под сводкой';
+    cell.setAttribute('aria-label',item.title+' · '+item.sub+' ('+item.docs.length+')');
+  }
+  executorDetails.update(filtered,sources);
+}
 function renderWidgetTable(mode) {
   const st = STATE[mode];
   const p = st.prefix;
@@ -2922,6 +3650,7 @@ function renderWidgetTable(mode) {
   }
   if (isExec) {
     assignedTooltipStore.clear();
+    for(const [id,item] of drillStore)if(item.mode==='executors')drillStore.delete(id);
   }
 
   const dateVal = document.getElementById(`${p}Date`).value;
@@ -2958,6 +3687,7 @@ function renderWidgetTable(mode) {
   };
 
   const filtered = st.docs.filter(matchesActiveFilters);
+  if (!isExec) return renderRegistrars(filtered,dateRu);
   const filteredAssigned = isExec ? rawAssignedDocs.filter(matchesActiveFilters) : [];
   const filteredOnHold = isExec ? rawHoldDocs.filter(matchesActiveFilters) : [];
   const internalRequestGroups = getMultiSelectValues(`${p}WrapGroup`);
@@ -3053,10 +3783,9 @@ function renderWidgetTable(mode) {
   }
 
   const sortedMarks = Array.from(marksSet).sort((a, b) => (grandByMark[b]?.length || 0) - (grandByMark[a]?.length || 0));
-  const sortedGroups = Array.from(groupsMap.values()).sort((a, b) =>
-    (b.all.length + b.assigned.length + b.onHold.length + b.internalRequests.length + b.internalRequestsInWork.length + b.internalRequestsOnHold.length) -
-    (a.all.length + a.assigned.length + a.onHold.length + a.internalRequests.length + a.internalRequestsInWork.length + a.internalRequestsOnHold.length)
-  );
+  const columns=executorColumns(st,sortedMarks);
+  if(!columns.some(([k])=>k===exSort))exSort='activity';
+  const sortedGroups = Array.from(groupsMap.values()).sort(compareExecutors);
   const collectDocTypes = (users) => {
     const map = new Map();
     users.forEach(u => u.docTypes.forEach(dt => {
@@ -3079,32 +3808,8 @@ function renderWidgetTable(mode) {
 
   const thead = document.querySelector(`#${p}Table thead`);
   const tbody = document.querySelector(`#${p}Table tbody`);
-  const markToggleIcon = st.isMarksExpanded ? '◀ Свернуть' : `▶ Развернуть (${sortedMarks.length})`;
-  const hasMarkChildren = st.isTotalsBreakdownExpanded && st.isMarksExpanded && sortedMarks.length > 0;
-  const headerDepth = st.isTotalsBreakdownExpanded ? (hasMarkChildren ? 3 : 2) : 1;
-  const headerRowSpan = `rowspan="${headerDepth}"`;
-  let headerHtml = `<tr>
-    <th class="sticky-col" ${headerRowSpan} title="Потяните за правый край столбца для изменения ширины">
-      <button type="button" class="deadline-level-link" data-widget-depth="group" aria-label="Свернуть таблицу до групп" title="Свернуть до групп">Группа</button> / <button type="button" class="deadline-level-link" data-widget-depth="person" aria-label="Раскрыть таблицу до уровня: ${escapeHtml(st.roleTitle)}" title="Раскрыть до сотрудников">${st.roleTitle}</button> / <button type="button" class="deadline-level-link" data-widget-depth="documents" aria-label="Раскрыть таблицу до ${isExec ? 'документов и запросов' : 'документов'} сотрудников" title="Раскрыть до детализации сотрудников">${isExec ? 'Документы и запросы' : 'Документы'}</button> <span class="widget-hierarchy-date">(${dateRu})</span>
-      <div class="col-resizer" title="Потяните влево/вправо для изменения ширины первого столбца"></div>
-    </th>
-    ${isExec ? `<th class="assigned-col report-metric-head" ${headerRowSpan} title="Документы и внутренние запросы со статусом В работе на момент загрузки очередей">В работе<small>очереди · док. / зап.</small></th><th class="assigned-col report-metric-head" ${headerRowSpan} title="Документы и внутренние запросы со статусом На удержании на момент загрузки очередей">На удержании<small>очереди · док. / зап.</small></th>` : ''}
-    ${isExec ? `<th class="closed-pair-col report-metric-head" ${headerRowSpan} title="Закрытые документы и внутренние запросы за ${dateRu}">Закрыто<small>за ${dateRu} · док. / зап.</small></th>` : ''}
-    <th class="report-metric-head" ${headerRowSpan} data-toggle-breakdown title="Показать или скрыть детализацию общего количества документов за ${dateRu}">
-      <button type="button" class="report-header-control" aria-expanded="${st.isTotalsBreakdownExpanded}">Всего документов<small>за ${dateRu} · ${st.isTotalsBreakdownExpanded ? '▾ детализация' : '▸ детализация'}</small></button>
-    </th>
-    ${st.isTotalsBreakdownExpanded ? `<th colspan="${2 + (hasMarkChildren ? sortedMarks.length : 0)}" class="breakdown-group-col">В том числе</th>` : ''}
-  </tr>`;
-  if (st.isTotalsBreakdownExpanded) {
-    headerHtml += `<tr>
-      <th ${hasMarkChildren ? 'rowspan="2"' : ''}>Без метки</th>
-      <th class="marks-parent-col" colspan="${1 + (hasMarkChildren ? sortedMarks.length : 0)}" data-toggle-marks="${mode}" title="Показать или скрыть разбивку по отдельным меткам">
-        <button type="button" class="report-header-control" aria-expanded="${st.isMarksExpanded}">С метками <span style="font-size:10.5px; font-weight:500;">${markToggleIcon}</span></button>
-      </th>
-    </tr>`;
-    if (hasMarkChildren) headerHtml += `<tr><th class="mark-child-col">Всего с метками</th>${sortedMarks.map(m => `<th class="mark-child-col" title="Метка: ${m}">${m}</th>`).join('')}</tr>`;
-  }
-  thead.innerHTML = headerHtml;
+  const hasMarkChildren = st.isTotalsBreakdownExpanded && st.isMarksExpanded && sortedMarks.length>0;
+  thead.innerHTML=executorHead(columns,st,dateRu);
 
   function renderBreakdownCells(noMarkDocs, withMarksDocs, byMark, title, subPrefix) {
     if (!st.isTotalsBreakdownExpanded) return '';
@@ -3191,10 +3896,7 @@ function renderWidgetTable(mode) {
 
   sortedGroups.forEach(g => {
     const isCol = !isGroupExpanded(st, g.groupName);
-    const sortedUsers = Array.from(g.users.values()).sort((a, b) =>
-      (b.all.length + b.assigned.length + b.onHold.length + b.internalRequests.length + b.internalRequestsInWork.length + b.internalRequestsOnHold.length) -
-      (a.all.length + a.assigned.length + a.onHold.length + a.internalRequests.length + a.internalRequestsInWork.length + a.internalRequestsOnHold.length)
-    );
+    const sortedUsers = Array.from(g.users.values()).sort(compareExecutors);
     const groupDocTypes = collectDocTypes(sortedUsers);
     const isGroupTypesExpanded = st.expandedGroupDocTypes.has(g.groupName);
     const groupRequestKey = `group:${encodeURIComponent(g.groupName)}`;
@@ -3342,15 +4044,16 @@ function renderWidgetTable(mode) {
 
   tbody.innerHTML = html;
   st.lastExportRows = expRows;
-  if (isExec) document.getElementById('exBtnCsv').disabled = !executorQueues.fetchedAt || closedRequestsLoading;
+  if (isExec) document.getElementById('exBtnCsv').disabled = !expRows.length || !executorQueues.fetchedAt || closedRequestsLoading;
   showSkeleton(p, false);
+  finishExecutorTable(columns,filtered,dateRu,[filteredAssigned,filteredOnHold,filteredInternalRequests,filteredInternalRequestsInWork,filteredInternalRequestsOnHold]);
 }
 
-function renderActivityAnalytics(docs, mode) {
+function renderActivityAnalytics(docs, mode, prefix = '', slot = selectedSlotIdx) {
   const isReg = (mode === 'registrars');
-  document.getElementById('actFirstLbl').innerText = isReg ? 'Первый созданный' : 'Первый документ';
-  document.getElementById('actLastLbl').innerText = isReg ? 'Последний созданный' : 'Последний документ';
-  document.getElementById('actChartTitle').innerText = isReg
+  document.getElementById(prefix + 'actFirstLbl').innerText = isReg ? 'Первый созданный' : 'Первый документ';
+  document.getElementById(prefix + 'actLastLbl').innerText = isReg ? 'Последний созданный' : 'Последний документ';
+  document.getElementById(prefix + 'actChartTitle').innerText = isReg
     ? 'График регистрации по 15-минутным интервалам (клик по столбику фильтрует список)'
     : 'График активности по 15-минутным интервалам (клик по столбику фильтрует список)';
 
@@ -3366,31 +4069,31 @@ function renderActivityAnalytics(docs, mode) {
     if (slotIdx >= 0 && slotIdx < 96) slots[slotIdx]++;
   });
 
-  document.getElementById('actFirstVal').innerText = minDate ? formatTimeHMS(minDate) : '—';
-  document.getElementById('actLastVal').innerText = maxDate ? formatTimeHMS(maxDate) : '—';
+  document.getElementById(prefix + 'actFirstVal').innerText = minDate ? formatTimeHMS(minDate) : '—';
+  document.getElementById(prefix + 'actLastVal').innerText = maxDate ? formatTimeHMS(maxDate) : '—';
 
   if (minDate && maxDate) {
     const totalMins = Math.floor((maxDate - minDate) / 60000);
     const hrs = Math.floor(totalMins / 60), mins = totalMins % 60;
-    document.getElementById('actSpanVal').innerText = hrs > 0 ? `${hrs} ч ${mins} мин` : `${mins} мин`;
-  } else document.getElementById('actSpanVal').innerText = '—';
+    document.getElementById(prefix + 'actSpanVal').innerText = hrs > 0 ? `${hrs} ч ${mins} мин` : `${mins} мин`;
+  } else document.getElementById(prefix + 'actSpanVal').innerText = '—';
 
   let maxSlotCount = 0, peakSlotIdx = -1;
   slots.forEach((cnt, idx) => {
     if (cnt > maxSlotCount) { maxSlotCount = cnt; peakSlotIdx = idx; }
   });
 
-  document.getElementById('actPeakVal').innerText = (maxSlotCount > 0 && peakSlotIdx >= 0)
+  document.getElementById(prefix + 'actPeakVal').innerText = (maxSlotCount > 0 && peakSlotIdx >= 0)
     ? `${formatSlotRange(peakSlotIdx)} (${maxSlotCount} шт.)`
     : '—';
 
-  const barsContainer = document.getElementById('actChartBars');
+  const barsContainer = document.getElementById(prefix + 'actChartBars');
   barsContainer.innerHTML = slots.map((cnt, idx) => {
     const heightPct = maxSlotCount > 0 ? Math.max(4, Math.round((cnt / maxSlotCount) * 100)) : 2;
     const rangeStr = formatSlotRange(idx);
     const isZero = cnt === 0 ? 'zero' : '';
     const isPeak = (cnt === maxSlotCount && cnt > 0) ? 'peak' : '';
-    const isSel = (selectedSlotIdx === idx) ? 'selected' : '';
+    const isSel = (slot === idx) ? 'selected' : '';
 
     return `<div class="bar-col ${isZero} ${isPeak} ${isSel}" data-slot="${idx}" title="${rangeStr} — Документов: ${cnt} шт.">
       ${cnt > 0 ? `<span class="bar-val">${cnt}</span>` : ''}
@@ -3398,7 +4101,7 @@ function renderActivityAnalytics(docs, mode) {
     </div>`;
   }).join('');
 
-  document.getElementById('btnClearSlotFilter').style.display = (selectedSlotIdx !== null) ? 'inline' : 'none';
+  document.getElementById(prefix + 'btnClearSlotFilter').style.display = (slot !== null) ? 'inline' : 'none';
 }
 
 function openDrawer(key) {
@@ -3508,7 +4211,21 @@ function bindWidgetEvents(mode) {
   initMultiSelect(`${p}WrapOrigin`, 'Происхождение', 'Все происхождения', mode === 'executors' ? () => syncExecutorSharedFilter(`${p}WrapOrigin`, 'Origin') : rerender);
   initMultiSelect(`${p}WrapMark`, 'Метка тикета', 'Все метки', rerender);
 
-  document.getElementById(`${p}Table`).addEventListener('click', (e) => {
+  if(mode==='executors')document.getElementById('widgetExecutors').addEventListener('click',e=>{
+    if(!e.target.closest('#exTable,#exDepth')||e.target.closest('.document-separator'))return;
+    const sort=e.target.closest('[data-ex-sort]');
+    if(sort){
+      const key=sort.dataset.exSort;
+      exDesc=exSort===key?!exDesc:key!=='name';
+      exSort=key;saveExecutorView();renderWidgetTable(mode);
+      Array.from(exEl('Table').querySelectorAll('[data-ex-sort]')).find(b=>b.dataset.exSort===key)?.focus({preventScroll:true});
+      return;
+    }
+    const metric=e.target.closest('[data-drill]');
+    if(metric){
+      executorDetails.select(drillStore.get(metric.dataset.drill));
+      exEl('Docs').scrollIntoView({block:'start'});return;
+    }
     if (e.target.closest('.col-resizer') || e.target.closest('[data-copy-upn]') || e.target.closest('[data-chatzone-link]')) return;
     const depthButton = e.target.closest('[data-widget-depth]');
     if (depthButton) {
@@ -3530,7 +4247,7 @@ function bindWidgetEvents(mode) {
       st.totalRequestThemesExpanded = false;
       st.allUsersExpanded = false;
       animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
-      document.querySelector(`#${p}Table [data-widget-depth="${depth}"]`)?.focus();
+      depthButton.focus({preventScroll:true});
       return;
     }
     const requestThemes = e.target.closest('[data-request-themes]');
@@ -3553,6 +4270,8 @@ function bindWidgetEvents(mode) {
     if (e.target.closest('[data-toggle-breakdown]')) {
       const restoreFocus = e.target.closest('.report-header-control') === document.activeElement;
       st.isTotalsBreakdownExpanded = !st.isTotalsBreakdownExpanded;
+      if(!st.isTotalsBreakdownExpanded)st.isMarksExpanded=false;
+      saveExecutorView();
       renderWidgetTable(mode);
       if (restoreFocus) document.querySelector(`#${p}Table [data-toggle-breakdown] .report-header-control`)?.focus();
       return;
@@ -3560,6 +4279,7 @@ function bindWidgetEvents(mode) {
     if (e.target.closest(`[data-toggle-marks="${mode}"]`)) {
       const restoreFocus = e.target.closest('.report-header-control') === document.activeElement;
       st.isMarksExpanded = !st.isMarksExpanded;
+      saveExecutorView();
       renderWidgetTable(mode);
       if (restoreFocus) document.querySelector(`#${p}Table [data-toggle-marks] .report-header-control`)?.focus();
       return;
@@ -3581,11 +4301,16 @@ function bindWidgetEvents(mode) {
       animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
       return;
     }
-    const grp = e.target.closest('[data-grp]');
+    const grp = e.target.closest('tr.group-row')?.querySelector('[data-grp]');
     if (grp) {
       const gName = grp.getAttribute('data-grp');
       const restoreDisclosureFocus = e.target.closest('.obi-row-disclosure') === document.activeElement;
-      // Opening the group reveals its employees; document/request breakdowns stay independent.
+      if(isGroupExpanded(st,gName)){
+        st.expandedGroupDocTypes.delete(gName);
+        st.expandedGroupRequestThemes.delete('group:'+encodeURIComponent(gName));
+        for(const user of st.expandedUsers)if(user.startsWith(gName+'__'))st.expandedUsers.delete(user);
+        for(const user of st.expandedUserRequestThemes)if(user.startsWith('user:'+encodeURIComponent(gName+'__')))st.expandedUserRequestThemes.delete(user);
+      }
       st.groupExpansion.set(gName, !isGroupExpanded(st, gName));
       animateTreeChange(document.getElementById(`${p}Table`), () => renderWidgetTable(mode));
       if (restoreDisclosureFocus) {
@@ -3594,7 +4319,7 @@ function bindWidgetEvents(mode) {
       }
       return;
     }
-    const usr = e.target.closest('[data-usr]');
+    const usr = e.target.closest('tr.operator-row')?.querySelector('[data-usr]');
     if (usr) {
       const userKey = usr.getAttribute('data-usr');
       const restoreDisclosureFocus = e.target.closest('.obi-row-disclosure') === document.activeElement;
@@ -3614,8 +4339,7 @@ function bindWidgetEvents(mode) {
       }
       return;
     }
-    const cell = e.target.closest('[data-drill]');
-    if (cell) openDrawer(cell.getAttribute('data-drill'));
+
   });
 
   document.getElementById(`${p}Date`).addEventListener('change', () => fetchWidgetData(mode, false));
@@ -3664,22 +4388,34 @@ const widgetTabs = {
   deadlines: ['tabDeadlines', 'widgetDeadlines', 'dlHeaderActions']
 };
 
+const startedWidgets = new Set();
+let activeWidgetMode;
 function activateWidgetTab(mode) {
   if (panelAccess !== 'ready') return;
+  activeWidgetMode = mode;
+  const started = startedWidgets.has(mode);
+  document.getElementById('widgetStart').hidden = started;
+  document.getElementById('widgetStartTitle').textContent = document.getElementById(widgetTabs[mode][0]).textContent;
   for (const [name, [tabId, panelId, actionsId]] of Object.entries(widgetTabs)) {
     const selected = name === mode;
     const tab = document.getElementById(tabId);
     tab.setAttribute('aria-pressed', String(selected));
     tab.classList.toggle('active', selected);
-    document.getElementById(panelId).hidden = !selected;
+    document.getElementById(panelId).hidden = !selected || !started;
+    document.getElementById(actionsId).classList.toggle('awaiting-load', !startedWidgets.has(name));
     document.getElementById(actionsId).hidden = !selected;
   }
-  if (mode === 'deadlines') {
-    changeDeadlinePeriod(deadlinePeriod);
-  } else if (!STATE[mode].hasLoadedOnce && !STATE[mode].loading) {
-    fetchWidgetData(mode);
-  }
 }
+
+document.getElementById('widgetStartLoad').onclick = () => {
+  const mode = activeWidgetMode;
+  if (panelAccess !== 'ready' || !mode || startedWidgets.has(mode)) return;
+  startedWidgets.add(mode);
+  activateWidgetTab(mode);
+  document.getElementById(widgetTabs[mode][0]).focus({preventScroll:true});
+  if (mode === 'deadlines') changeDeadlinePeriod(deadlinePeriod, true);
+  else fetchWidgetData(mode);
+};
 
 for (const [mode, [tabId]] of Object.entries(widgetTabs)) {
   document.getElementById(tabId).onclick = () => activateWidgetTab(mode);
@@ -3746,16 +4482,17 @@ document.getElementById('btnCsvDeadline').onclick = () => {
   exportAlertDocsCsv(filteredDeadlineDocs, `sed_${scope}_documents.csv`, incomplete);
 };
 
-document.getElementById('btnDrCsv').onclick = () => {
-  const rows = activeDrawerDocs.map(d => {
+function exportReportList(docs,mode) {
+  const rows = docs.map(d => {
     const t = d.ticket || {};
     const corr = d.correspondent || {};
     return {
       'Номер_Документа': d.documentName || '',
+      ...(d.isInternalRequest ? {'Номер_Запроса':getInternalRequestId(d),'Категория':d.categoryName||'Без категории','Тема':getInternalRequestTheme(d)} : {}),
       'Юрлицо_Финтеха': getLegalEntity(d),
       'Ссылка_На_Документ': getCrmRecordUrl(d),
       'ID_Документа': getDocumentId(d),
-      ...(activeDrawerMode === 'registrars' ? { 'Результат': getDocumentResult(d) } : {}),
+      ...(mode === 'registrars' ? { 'Результат': getDocumentResult(d) } : {}),
       'Направление': formatHeadingRu(d.heading),
       'Тип_Документа': getDocType(d),
       'Очередь': getQueueName(d),
@@ -3774,9 +4511,10 @@ document.getElementById('btnDrCsv').onclick = () => {
       'Корреспондент': corr.fullName || ''
     };
   });
-  downloadCsv(`sed_online_docs_list.csv`, rows);
+  downloadCsv(`sed_${mode}_${docs[0]?.isInternalRequest?"requests":"documents"}.csv`, rows);
 };
 
+document.getElementById('btnDrCsv').onclick = () => exportReportList(activeDrawerDocs,activeDrawerMode);
 // === АВТОПРОВЕРКА ОБНОВЛЕНИЙ С GITHUB (логин V-M221) ===
 const GITHUB_MANIFEST_URL = "https://raw.githubusercontent.com/V-M221/ozon-sed-dashboard/main/manifest.json";
 
@@ -3838,6 +4576,7 @@ function rememberRequiredVersion(candidate) {
   document.getElementById('updateBannerText').textContent = message;
   if (panelAccess === 'blocked') return;
   panelAccess = 'blocked';
+  document.getElementById('sedUnavailable').hidden = true;
   document.body.classList.remove('drawer-open');
   const dashboard = document.getElementById('dashboardContent');
   dashboard.inert = true;
@@ -3871,10 +4610,19 @@ function checkForGithubUpdates() {
   rememberRequiredVersion(null);
   if (versionCheck || Date.now() - lastVersionCheck < VERSION_CHECK_INTERVAL) return versionCheck;
   lastVersionCheck = Date.now();
-  versionCheck = fetchMainVersion().then(version => {
+  versionCheck = fetchMainVersion().then(async version => {
     rememberRequiredVersion(version);
     if (panelAccess === 'checking') {
       panelAccess = 'ready';
+      const tab = await findSedTab();
+      if (!tab || panelAccess !== 'ready') return;
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => true });
+      } catch {
+        showSedUnavailable();
+        return;
+      }
+      if (panelAccess !== 'ready') return;
       document.getElementById('versionCheckStatus').hidden = true;
       const dashboard = document.getElementById('dashboardContent');
       dashboard.inert = false;
@@ -3897,6 +4645,7 @@ function initDashboard() {
   document.getElementById('dueTargetDate').value = moscowDate();
 
   bindWidgetEvents('executors');
+  initRegistrars(); registrarDetails.init(); executorDetails.init(); initExecutorSummary();
   bindWidgetEvents('registrars');
   initDeadlineViewControls();
   bindDeadlineFilterControls();
@@ -3908,6 +4657,13 @@ function initDashboard() {
 }
 
 try { applyTheme(localStorage.getItem('o3_sed_theme') || 'light'); } catch {}
+document.getElementById('retrySed').onclick = () => window.location.reload();
+chrome.tabs.onRemoved?.addListener(id => {
+  if (id === sourceTabId) showSedUnavailable();
+});
+chrome.tabs.onUpdated?.addListener((id, change) => {
+  if (id === sourceTabId && change.url && !change.url.startsWith(CRM_BASE_URL + '/')) showSedUnavailable();
+});
 const btnReloadExt = document.getElementById('btnReloadExt');
 btnReloadExt.innerText = `v${localVersion}`;
 btnReloadExt.onclick = () => chrome.runtime.reload();
@@ -4315,11 +5071,12 @@ if (document.body && typeof document.body.querySelectorAll === "function") {
     const settings = document.getElementById(prefix + 'TableSettings');
     if (!toggle || !table || !settings) continue;
     function syncStatus() { const show = readStatusSettings()[mode] === true; toggle.checked = show; table.dataset.statusVisible = String(show); }
-    toggle.addEventListener('change', () => {
+    toggle.addEventListener('change', event => {
+      if (settings.tagName === 'DIALOG' && event.isTrusted) return;
       table.dataset.statusVisible = String(toggle.checked);
       try { const data = readStatusSettings(); data[mode] = toggle.checked; localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch {}
     });
-    settings.addEventListener('keydown', event => { if (event.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary')?.focus(); event.stopPropagation(); } });
+    if (settings.tagName !== 'DIALOG') settings.addEventListener('keydown', event => { if (event.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary')?.focus(); event.stopPropagation(); } });
     window.addEventListener('storage', event => { if (event.key === STATUS_KEY || event.key === null) syncStatus(); });
     syncStatus();
   }

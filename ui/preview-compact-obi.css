@@ -79,12 +79,12 @@ body[data-theme="dark"] {
 }
 .table-wrap th, .table-wrap td,
 #deadlineAggregateTable th, #deadlineAggregateTable td,
-#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { padding: 4px 8px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th, :is(#listDeadline,#rgList,#exList) .deadline-details-table td { padding: 4px 8px; }
 .table-wrap thead th, #deadlineAggregateTable thead th,
-#listDeadline .deadline-details-table thead th { height: 36px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table thead th { height: 36px; }
 .table-wrap tbody td, .table-wrap tr.group-row td, .table-wrap tr.doctype-row td,
 #deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
-#listDeadline .deadline-details-table tbody td { height: 40px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody td { height: 40px; }
 .table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col) { height: 36px; }
 /* OBI's 24px icon button contains the 16px disclosure artwork. */
 .obi-row-disclosure, .obi-disclosure, #deadlineAggregateTable .deadline-aggregate-toggle {
@@ -104,12 +104,12 @@ body[data-theme="dark"] {
 /* Denser table rows, keeping room for controls and multi-line headings. */
 .table-wrap th, .table-wrap td,
 #deadlineAggregateTable th, #deadlineAggregateTable td,
-#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { padding: 2px 6px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th, :is(#listDeadline,#rgList,#exList) .deadline-details-table td { padding: 2px 6px; }
 .table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col),
-#deadlineAggregateTable thead th, #listDeadline .deadline-details-table thead th { height: 32px; }
+#deadlineAggregateTable thead th, :is(#listDeadline,#rgList,#exList) .deadline-details-table thead th { height: 32px; }
 .table-wrap tbody td, .table-wrap tr.group-row td, .table-wrap tr.doctype-row td,
 #deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
-#listDeadline .deadline-details-table tbody td { height: 32px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody td { height: 32px; }
 .deadline-detail-group button { padding-block: 0; }
 /* Grow with data; a user-set table height remains a maximum, not empty space. */
 .table-wrap { height: auto; min-height: 0; max-height: min(var(--table-height), 88vh); }
@@ -128,10 +128,10 @@ body[data-theme="dark"] {
 #widgetDeadlines .assign-toolbar { justify-content: flex-start; }
 #widgetDeadlines .assign-controls { flex: 0 1 520px; min-width: 0; }
 #widgetDeadlines .op-picker-wrap { flex: 1 1 260px; min-width: 160px; max-width: 300px; }
-#listDeadline .deadline-details-table th.deadline-column-actions,
-#listDeadline .deadline-details-table td.deadline-column-actions { width: 72px; min-width: 72px; }
-#listDeadline .deadline-column-actions .btn-single-assign,
-#listDeadline .deadline-column-actions .btn-single-push { width: 24px; height: 24px; border-radius: 8px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th.deadline-column-actions,
+:is(#listDeadline,#rgList,#exList) .deadline-details-table td.deadline-column-actions { width: 72px; min-width: 72px; }
+:is(#listDeadline,#rgList,#exList) .deadline-column-actions .btn-single-assign,
+:is(#listDeadline,#rgList,#exList) .deadline-column-actions .btn-single-push { width: 24px; height: 24px; border-radius: 8px; }
 @media (max-width: 600px) {
   #widgetDeadlines .assign-controls { flex: 1 1 100%; }
   #widgetDeadlines .op-picker-wrap { flex: 1 1 200px; max-width: none; }
@@ -403,3 +403,91 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
   background-image: url('obi-chevron-16.svg'), url('obi-chevron-16.svg');
   filter: brightness(0) invert(1);
 }
+#deadlineAggregate {padding: 6px 8px 12px}
+:is(#widgetDeadlines,#widgetRegistrars,#widgetExecutors) .deadline-table-heading {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-start;
+  gap:2px 6px; padding:2px 0 6px; font-size:13px; line-height:20px;
+}
+.deadline-table-title {font-weight:500; min-width:76px; color:var(--o3-text)}
+.deadline-table-heading .deadline-aggregate-selection {display:inline-flex; align-items:center; flex-wrap:wrap; gap:0 4px}
+#deadlineAggregateGroupingLabel, #detailGroupingLabel, #rgDepth, #rgDocDepth, #exDepth, #exDocDepth {display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 4px}
+.deadline-table-heading .deadline-level-link {min-height:28px}
+.deadline-table-heading .deadline-small-config {min-height:32px}
+#deadlineAggregateTable tbody tr:has([data-aggregate-toggle]), :is(#listDeadline,#rgList,#exList) .deadline-detail-group {cursor:pointer}
+#deadlineAggregateTable tbody .deadline-aggregate-node button[data-aggregate-kind="row"],
+#deadlineAggregateTable tbody button[data-aggregate-kind] {font-weight:400}
+:is(#listDeadline,#rgList,#exList) {container-type:inline-size}
+#widgetDeadlines, #rgDocs, #exDocs { --level-step:16px; }
+#widgetDeadlines #deadlineAggregateTable :is(thead th,tbody th,tbody td),
+:is(#widgetDeadlines,#rgDocs,#exDocs) :is(#listDeadline,#rgList,#exList) .deadline-details-table :is(thead th,tbody td) {height:32px;padding:2px 6px}
+:is(#listDeadline,#rgList,#exList) .deadline-details-table :is(thead th,tbody td) {font-weight:400}
+#deadlineAggregateTable .deadline-aggregate-guide {flex-basis:var(--level-step)}
+#deadlineAggregateTable .deadline-aggregate-guide::after {left:50%}
+:is(#listDeadline,#rgList,#exList) .deadline-details-table :is(.deadline-column-document a,.deadline-sort-button,.deadline-detail-group button){font-weight:400}
+:is(#widgetDeadlines,#rgDocs,#exDocs) :is(#listDeadline,#rgList,#exList) .deadline-details-table tbody .deadline-detail-group td {width:auto;max-width:none;padding:0 6px;overflow:visible;text-align:left;background:var(--o3-surface-hover)}
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody .deadline-detail-group[data-depth="0"] td {background:var(--o3-blue-light)}
+:is(#listDeadline,#rgList,#exList) .deadline-detail-group button {position:sticky;left:6px;max-width:calc(100cqi - 12px);min-height:30px;padding:0;gap:0;vertical-align:middle;font-family:inherit;font-size:14px;line-height:20px;white-space:normal}
+:is(#listDeadline,#rgList,#exList) .detail-guide {flex:0 0 var(--level-step);align-self:stretch;position:relative}
+:is(#listDeadline,#rgList,#exList) .detail-guide::before {content:'';position:absolute;left:50%;inset-block:-1px;border-left:1px solid var(--o3-text-muted)}
+:is(#listDeadline,#rgList,#exList) .detail-group-name {color:var(--o3-blue);margin-left:4px;overflow-wrap:anywhere}
+:is(#listDeadline,#rgList,#exList) .detail-group-count {margin-left:6px;font-variant-numeric:tabular-nums}
+:is(#listDeadline,#rgList,#exList) .deadline-detail-group button:hover .detail-group-name {text-decoration:underline}
+:is(#listDeadline,#rgList,#exList) .deadline-detail-group button:focus-visible {outline:2px solid var(--o3-blue)}
+ #deadlineAggregateTable .deadline-aggregate-node button[data-aggregate-kind="row"] {padding-inline:4px}
+
+:is(#widgetRegistrars,#widgetExecutors) .deadline-detail-island {margin:8px 0;min-width:0}
+:is(#widgetRegistrars,#widgetExecutors) .table-wrap {height:auto;max-height:none;min-height:0;border:0;box-shadow:none;border-radius:8px}
+:is(#rgTableSettings,#exTableSettings) {margin:0 0 0 auto;padding:0;border:0;max-height:100%;height:100%;max-width:100%}
+:is(#rgTableSettings,#exTableSettings):not([open]) {display:none}
+:is(#rgTableSettings,#exTableSettings)::backdrop {background:#0008}
+:is(#rgTableSettings,#exTableSettings) .rg-option {display:flex;align-items:center}
+:is(#rgTableSettings,#exTableSettings) h3 {font-size:14px;font-weight:500}
+:is(#rgTable,#exTable) {table-layout:fixed;min-width:0}
+:is(#rgTable,#exTable) :is(th,td) {position:relative;padding:2px 6px;height:32px;font-size:14px;font-weight:400;line-height:20px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+:is(#rgTable,#exTable) thead th {padding-right:12px;background:var(--preview-table-header);color:var(--o3-text-sec)}
+:is(#rgTable,#exTable) tr>:first-child {text-align:left;position:sticky;left:0;z-index:1}
+:is(#rgTable,#exTable) tbody tr>:first-child {background-color:var(--o3-surface)}
+:is(#rgTable,#exTable) tr.group-row td {background:var(--o3-blue-light)}
+:is(#rgTable,#exTable) tr[data-rg-branch] {cursor:pointer}
+:is(#rgTable,#exTable) tbody tr:hover td {background-color:var(--preview-table-hover)}
+:is(#rgTable,#exTable) .rg-line,:is(#rgTable,#exTable) .rg-head,.rg-tools {display:flex;align-items:center;min-width:0}
+:is(#rgTable,#exTable) .rg-head {justify-content:center;gap:4px}
+:is(#rgTable,#exTable) th:first-child .rg-head {justify-content:flex-start}
+:is(#rgTable,#exTable) .rg-guide {flex:0 0 16px;height:32px;margin-block:-3px;background:linear-gradient(var(--o3-border),var(--o3-border)) center / 1px 100% no-repeat}
+:is(#rgTable,#exTable) .rg-space {flex:0 0 24px}
+:is(#rgTable,#exTable) .rg-name,:is(#rgTable,#exTable) .sort-label {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#rgTable,#exTable) .rg-name {margin:0 6px 0 4px}
+:is(#rgTable,#exTable) .rg-extra,:is(#rgTable,#exTable) .deadline-sort-button {font:inherit;display:inline-flex;align-items:center;gap:4px;min-width:0;padding:0;background:none;border:none;color:inherit;cursor:pointer}
+:is(#rgTable,#exTable) .rg-extra {flex:0 0 22px;justify-content:center;height:22px;border-radius:6px;color:var(--o3-blue);background:var(--o3-blue-light);font-size:17px}
+:is(#rgTable,#exTable) .deadline-sort-button:hover,:is(#rgTable,#exTable) th[aria-sort] .deadline-sort-button,:is(#rgTable,#exTable) [data-rg-branch] .rg-name {color:var(--o3-blue)}
+:is(#rgTable,#exTable) .cell-btn {font-weight:400}
+:is(#rgTable,#exTable) .cell-btn[aria-pressed=true] {background:var(--o3-brand);color:white}
+:is(#rgTable,#exTable) .total-row td {font-weight:500}
+:is(#rgTable,#exTable) .total-row td:first-child {background:var(--preview-table-header)}
+.rg-tools {flex-wrap:wrap;gap:6px;font-size:13px;border-top:1px solid var(--o3-border-light);padding:6px 0}
+:is(#rgSearch,#exSearch) {margin-left:auto;width:min(100%,290px);height:32px}
+.rg-activity {font-size:13px;margin:2px 0 8px}
+.rg-activity summary {cursor:pointer;color:var(--o3-blue)}
+:is(#rgDocs,#exDocs) .chart-scroll {overflow-x:auto}
+:is(#rgDocs,#exDocs) .deadline-field-wrap {min-width:0}
+
+#exTable tr > .sticky-col {min-width:0;max-width:none;width:auto}
+#exTable tr:is(.group-row,.operator-row) {cursor:pointer}
+#exTable .paired-count-cell {min-width:0}
+#exTable .paired-count-values {min-width:0;gap:4px;justify-content:center;flex-wrap:wrap}
+#exTable .paired-metric {padding:1px 3px;font-size:13px;font-weight:400}
+#exTable .report-header-control {width:22px;min-width:22px;min-height:22px;padding:0}
+#exTable tr:is(.operator-row,.tree-depth-1) .sticky-col {padding-left:22px;--tree-guide-width:16px}
+#exTable tr.tree-depth-2 .sticky-col {padding-left:38px;--tree-guide-width:32px}
+#exTable tr.tree-depth-3 .sticky-col {padding-left:54px;--tree-guide-width:48px}
+#exTable tr.tree-depth-4 .sticky-col {padding-left:70px;--tree-guide-width:64px}
+#exTable tr:is(.operator-row,.detail-section,.doctype-row) td.sticky-col {background-image:repeating-linear-gradient(90deg, transparent 0 13px,var(--o3-border) 13px 14px,transparent 14px 16px)}
+#exTable :is(.group-name,.operator-name,.doctype-row .cell-btn) {font-weight:400;color:var(--o3-blue)}
+#exTable .total-row td {text-transform:none}
+#exTable .total-row .tree-detail-controls {float:none;display:inline-flex;margin-left:6px;vertical-align:middle}
+#deadlineSlice {border-bottom:0}
+#deadlineSlice + .assign-toolbar {border-top:0}
+
+.deadline-table-heading .table-export {background:none;white-space:nowrap;font-weight:400}
+.deadline-table-heading .table-export:enabled:hover {text-decoration:underline;text-underline-offset:3px}
+.deadline-table-heading .table-export:disabled {color:var(--o3-text-muted);cursor:default}

@@ -126,6 +126,9 @@
       padding: 5px 8px; border-radius: 7px; letter-spacing: 0.4px;
     }
     .top-actions { margin-inline-start: auto; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .top-actions.awaiting-load > :not([id$="BtnExpandTab"]) { display:none !important; }
+    .widget-start { text-align:center; padding:32px 12px; background:var(--o3-surface); border-radius:16px; }
+    .widget-start h2 { font-size:16px; font-weight:500; margin:0 0 14px; }
     [hidden] { display: none !important; }
     .as-of-badge {
       background: var(--o3-surface); border: 1px solid var(--o3-border); border-radius: 8px;
@@ -406,38 +409,38 @@
     .alert-body {
       border-radius: 0 0 11px 11px;
     }
-    #listDeadline {
-      overflow: auto; max-height: 60vh; scrollbar-width: thin;
+    :is(#listDeadline,#rgList,#exList) {
+      overflow-x: auto; scrollbar-width: thin;
     }
-    #listDeadline .deadline-details-table {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table {
       width: max-content; min-width: 100%; font-size: 11.5px;
     }
-    #listDeadline .deadline-details-table th,
-    #listDeadline .deadline-details-table td {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th,
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table td {
       padding: 5px 8px; text-align: left; vertical-align: middle;
       border-right: 1px solid var(--o3-border-light);
     }
-    #listDeadline .deadline-details-table th {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th {
       position: sticky; top: 0; z-index: 1; white-space: nowrap;
       color: var(--o3-text-sec); background: var(--o3-surface-hover); font-weight: 600;
     }
-    #listDeadline .deadline-sort-button {
+    :is(#listDeadline,#rgList,#exList) .deadline-sort-button {
       display: inline-flex; align-items: center; gap: 3px; max-width: 100%;
       border: 0; padding: 0; background: transparent; color: inherit; font: inherit;
       cursor: pointer; white-space: nowrap;
     }
-    #listDeadline .deadline-sort-button:hover { color: var(--o3-blue); }
-    #listDeadline .deadline-sort-button:focus-visible { outline: 2px solid var(--o3-brand); outline-offset: 2px; }
-    #listDeadline th[aria-sort] .deadline-sort-button { color: var(--o3-blue); }
-    #listDeadline .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
-    #listDeadline .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
-    #listDeadline .deadline-details-table td { min-width: 80px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #listDeadline .deadline-details-table td:first-child { min-width: 36px; text-align: center; }
-    #listDeadline .deadline-details-table .deadline-detail-link {
+    :is(#listDeadline,#rgList,#exList) .deadline-sort-button:hover { color: var(--o3-blue); }
+    :is(#listDeadline,#rgList,#exList) .deadline-sort-button:focus-visible { outline: 2px solid var(--o3-brand); outline-offset: 2px; }
+    :is(#listDeadline,#rgList,#exList) th[aria-sort] .deadline-sort-button { color: var(--o3-blue); }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table tr:hover td { background: var(--o3-surface-hover); }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table tr.selected-doc td { background: var(--o3-blue-light); }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table td { min-width: 80px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table td:first-child { min-width: 36px; text-align: center; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link {
       color: var(--o3-blue); text-decoration: none; font-weight: 600;
     }
-    #listDeadline .deadline-details-table .deadline-detail-link:hover { text-decoration: underline; }
-    #listDeadline .deadline-details-table .deadline-detail-actions {
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link:hover { text-decoration: underline; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-actions {
       min-width: 74px; white-space: nowrap;
     }
     /* Настройка вида детализации сроков. */
@@ -445,20 +448,20 @@
     .deadline-view-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
     .deadline-view-actions [aria-pressed="true"] { background:var(--o3-brand); color:var(--o3-on-brand); }
     #deadlineSortLabel { color:var(--o3-text-sec); font-size:11px; }
-    #listDeadline .deadline-details-table { table-layout:fixed; border-collapse:collapse; }
-    #listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { width:160px; max-width:160px; min-width:100px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    #listDeadline .deadline-details-table th:first-child, #listDeadline .deadline-details-table td:first-child { width:44px; min-width:44px; }
-    #listDeadline .deadline-details-table th.deadline-column-document, #listDeadline .deadline-details-table td.deadline-column-document { width:150px; }
-    #listDeadline .deadline-details-table th.deadline-column-actions, #listDeadline .deadline-details-table td.deadline-column-actions { width:82px; min-width:82px; }
-    #listDeadline .deadline-details-table .deadline-detail-link { display:flex; min-width:0; overflow:hidden; align-items:center; gap:3px; }
-    #listDeadline .deadline-details-table .deadline-detail-link span { overflow:hidden; text-overflow:ellipsis; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table { table-layout:fixed; border-collapse:collapse; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th, :is(#listDeadline,#rgList,#exList) .deadline-details-table td { width:160px; max-width:160px; min-width:100px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th:first-child, :is(#listDeadline,#rgList,#exList) .deadline-details-table td:first-child { width:44px; min-width:44px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th.deadline-column-document, :is(#listDeadline,#rgList,#exList) .deadline-details-table td.deadline-column-document { width:150px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table th.deadline-column-actions, :is(#listDeadline,#rgList,#exList) .deadline-details-table td.deadline-column-actions { width:82px; min-width:82px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link { display:flex; min-width:0; overflow:hidden; align-items:center; gap:3px; }
+    :is(#listDeadline,#rgList,#exList) .deadline-details-table .deadline-detail-link span { overflow:hidden; text-overflow:ellipsis; }
     .deadline-field-wrap { display:flex; align-items:center; min-width:0; gap:3px; }
     .deadline-detail-value { min-width:0; flex:1 1 auto; }
     .deadline-detail-value summary { display:block; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .deadline-detail-value summary::-webkit-details-marker { display:none; }
     .deadline-detail-value summary:focus-visible { outline:2px solid var(--o3-blue); outline-offset:-2px; }
     .deadline-detail-popover { position:fixed; z-index:10001; bottom:18px; left:12px; max-width:min(420px, 85vw); white-space:normal; overflow-wrap:anywhere; padding:10px; background:var(--o3-surface); color:var(--o3-text); border:1px solid var(--o3-border); border-radius:6px; box-shadow:0 6px 24px #0005; }
-    #listDeadline .deadline-detail-group td { max-width:none; background:var(--o3-surface-hover); }
+    :is(#listDeadline,#rgList,#exList) .deadline-detail-group td { max-width:none; background:var(--o3-surface-hover); }
     .deadline-detail-group button { border:0; padding:4px; color:var(--o3-blue); background:transparent; cursor:pointer; text-align:left; }
     .deadline-detail-group button span { color:var(--o3-text-sec); }
     .deadline-cards-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:8px; padding:8px; }
@@ -781,6 +784,7 @@
     .cell-btn.paired-metric:is(:hover, :focus-visible) { background: var(--o3-brand); color: var(--o3-on-brand); }
     .cell-btn.metric-request:is(:hover, :focus-visible) { background: var(--o3-pink-text); color: var(--o3-surface); }
     .paired-metric.zero { font-weight: 600; }
+    .paired-metric.metric-request.loading .sk-inline { width: 2ch; height: .8em; flex: none; }
     .paired-metric.loading { cursor: default; }
     .op-status-skeleton { display: inline-flex; align-items: center; min-height: 16px; }
     .op-status-skeleton .sk-inline { width: 96px; height: 12px; }
@@ -1198,7 +1202,7 @@ button, input, select, textarea { font-family: inherit; }
 .o3-filter-trigger:focus-visible, .o3-dd-search:focus-visible, .op-picker-input:focus-visible,
 .deadline-settings-content :is(input, select):focus-visible, .deadline-aggregate-config-panel select:focus-visible,
 .inline-due-date:focus-visible, .accent-date:focus-within { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
-.o3-dd-search:focus, .op-picker-input:focus, .deadline-settings-content :is(input, select):focus,
+.o3-dd-search:focus, .op-picker-input:focus, .deadline-settings-content :is(input[type="search"], select):focus,
 .deadline-aggregate-config-panel select:focus { border-color: var(--o3-blue); background-color: var(--o3-surface); }
 .o3-dd-search:disabled, .op-picker-input:disabled, .deadline-settings-content :is(input, select):disabled,
 .deadline-aggregate-config-panel select:disabled { opacity: .55; cursor: not-allowed; }
@@ -1272,6 +1276,16 @@ body[data-theme="dark"] {
 .o3-dd-empty { padding: 10px; color: var(--o3-text-sec); font-size: 13px; }
 .o3-dropdown { max-height: calc(100vh - 24px); }
 .o3-dd-list { max-height: min(264px, calc(100vh - 100px)); }
+
+.deadline-settings-row > :nth-child(2) { flex: 1; min-width: 0; }
+.settings-grip { flex: 0 0 20px; text-align:center; font: 18px/30px system-ui; color:var(--o3-text-sec); user-select:none; }
+.settings-grip[data-grip] { cursor:grab; touch-action:none; }
+.settings-grip[data-grip]:hover { color:var(--o3-blue); }
+.deadline-settings-row.settings-dragging { position:relative; z-index:2; background:var(--o3-surface); box-shadow:0 3px 10px #001c4826; border-radius:6px; }
+.settings-dragging .settings-grip[data-grip] { cursor:grabbing; color:var(--o3-blue); }
+@media (prefers-reduced-motion:no-preference) {
+  .deadline-settings-row:not(.settings-dragging) { transition:transform 150ms ease-out; }
+}
 
 /* preview-calendar.css */
 /* Preview-only single-date calendar, adapted from the supplied desktop reference. */
@@ -1412,60 +1426,89 @@ body[data-theme="dark"] {
 .table-wrap, .deadline-aggregate-scroll {
   border: 0; border-radius: 8px; box-shadow: none;
 }
-.table-wrap table, #deadlineAggregateTable, #listDeadline .deadline-details-table {
+.table-wrap table, #deadlineAggregateTable, :is(#listDeadline,#rgList,#exList) .deadline-details-table {
   font-family: inherit; font-size: 14px; line-height: 20px;
 }
 .table-wrap th, .table-wrap td,
 #deadlineAggregateTable th, #deadlineAggregateTable td,
-#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td {
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th, :is(#listDeadline,#rgList,#exList) .deadline-details-table td {
   border-right: 0; border-left: 0; border-bottom: 1px solid var(--preview-table-separator);
   padding: 8px; vertical-align: middle;
 }
 .table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col),
 #deadlineAggregateTable thead th,
 #deadlineAggregateTable thead tr > :first-child,
-#listDeadline .deadline-details-table thead th {
+:is(#listDeadline,#rgList,#exList) .deadline-details-table thead th {
   height: 44px; background: var(--preview-table-header); color: var(--o3-text-sec);
   border-bottom: 0; font-size: 14px; font-weight: 400; line-height: 16px;
 }
 .table-wrap thead tr:first-child th:first-child,
 #deadlineAggregateTable thead tr:first-child th:first-child,
-#listDeadline .deadline-details-table thead tr:first-child th:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table thead tr:first-child th:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 .table-wrap thead tr:first-child th:last-child,
 #deadlineAggregateTable thead tr:first-child th:last-child,
-#listDeadline .deadline-details-table thead tr:first-child th:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table thead tr:first-child th:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
 .table-wrap tbody td, #deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
-#listDeadline .deadline-details-table tbody td { height: 44px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody td { height: 44px; }
 .table-wrap tr.group-row td, .table-wrap tr.doctype-row td { height: 44px; }
 .table-wrap td.sticky-col, .table-wrap th.sticky-col { border-right: 0; }
 .table-wrap tbody tr:hover td,
 .table-wrap tbody tr:hover td.sticky-col,
 #deadlineAggregateTable tbody tr:not(.deadline-aggregate-total):hover > *,
-#listDeadline .deadline-details-table tbody tr:not(.selected-doc):hover td { background: var(--preview-table-hover); }
-#listDeadline .deadline-details-table tbody tr.selected-doc td { background: var(--o3-blue-light); }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody tr:not(.selected-doc):hover td { background: var(--preview-table-hover); }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody tr.selected-doc td { background: var(--o3-blue-light); }
 #deadlineAggregateTable .deadline-aggregate-total > *,
 .table-wrap tr.total-row td { background: var(--preview-table-header); }
 #deadlineAggregateTable button[data-aggregate-kind], .deadline-detail-group button { border-radius: 8px; }
-#listDeadline .deadline-details-table th:first-child,
-#listDeadline .deadline-details-table td:first-child { width: 64px; min-width: 64px; }
-#listDeadline .deadline-details-table th.deadline-column-actions,
-#listDeadline .deadline-details-table td.deadline-column-actions { width: 88px; min-width: 88px; }
-#listDeadline .deadline-column-actions .btn-single-assign,
-#listDeadline .deadline-column-actions .btn-single-push {
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th:first-child,
+:is(#listDeadline,#rgList,#exList) .deadline-details-table td:first-child { width: 64px; min-width: 64px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th.deadline-column-actions,
+:is(#listDeadline,#rgList,#exList) .deadline-details-table td.deadline-column-actions { width: 88px; min-width: 88px; }
+:is(#listDeadline,#rgList,#exList) .deadline-column-actions .btn-single-assign,
+:is(#listDeadline,#rgList,#exList) .deadline-column-actions .btn-single-push {
   width: 32px; height: 32px; border: 0; border-radius: 10px;
 }
-#listDeadline th:not([aria-sort]) .deadline-sort-button span {
+:is(#listDeadline,#rgList,#exList,#rgTable,#exTable) th:not([aria-sort]) .deadline-sort-button [aria-hidden] {
   display: inline-block; flex: none; width: 16px; height: 16px;
-  overflow: hidden; color: transparent; font-size: 0;
-  background: url("data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiB2aWV3Qm94PSIwIDAgMTYgMTYiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGlkPSJpY19tX3NvcnRfZmlsbGVkIj4KPGcgaWQ9IlVuaW9uIj4KPHBhdGggZD0iTTEzLjA2NjcgOS41MzMzM0MxMy41MDg1IDkuMjAxOTYgMTQuMTM1MyA5LjI5MTUxIDE0LjQ2NjcgOS43MzMzM0MxNC43OTggMTAuMTc1MiAxNC43MDg1IDEwLjgwMiAxNC4yNjY3IDExLjEzMzNMMTEuNiAxMy4xMzMzQzExLjI0NDQgMTMuNCAxMC43NTU2IDEzLjQgMTAuNCAxMy4xMzMzTDcuNzMzMzMgMTEuMTMzM0M3LjI5MTUgMTAuODAyIDcuMjAxOTYgMTAuMTc1MiA3LjUzMzMzIDkuNzMzMzNDNy44NjQ3IDkuMjkxNTEgOC40OTE1IDkuMjAxOTYgOC45MzMzMyA5LjUzMzMzTDEwIDEwLjMzMzNMMTAgMy42NjY2N0MxMCAzLjExNDM4IDEwLjQ0NzcgMi42NjY2NyAxMSAyLjY2NjY3QzExLjU1MjMgMi42NjY2NyAxMiAzLjExNDM4IDEyIDMuNjY2NjdWMTAuMzMzM0wxMy4wNjY3IDkuNTMzMzNaIiBmaWxsPSIjMDAxQTM0IiBmaWxsLW9wYWNpdHk9IjAuNCIvPgo8cGF0aCBkPSJNNy4wNjY2NiA2LjQ2NjY3QzcuNTA4NDkgNi43OTgwNCA4LjEzNTI5IDYuNzA4NDkgOC40NjY2NiA2LjI2NjY3QzguNzk4MDQgNS44MjQ4NCA4LjcwODQ5IDUuMTk4MDQgOC4yNjY2NiA0Ljg2NjY3TDUuNiAyLjg2NjY3QzUuMjQ0NDQgMi42IDQuNzU1NTUgMi42IDQuNCAyLjg2NjY3TDEuNzMzMzMgNC44NjY2N0MxLjI5MTUgNS4xOTgwNCAxLjIwMTk2IDUuODI0ODQgMS41MzMzMyA2LjI2NjY3QzEuODY0NyA2LjcwODUgMi40OTE1IDYuNzk4MDQgMi45MzMzMyA2LjQ2NjY3TDQgNS42NjY2N0w0IDEyLjMzMzNDNCAxMi44ODU2IDQuNDQ3NzEgMTMuMzMzMyA1IDEzLjMzMzNDNS41NTIyOCAxMy4zMzMzIDYgMTIuODg1NiA2IDEyLjMzMzNWNS42NjY2N0w3LjA2NjY2IDYuNDY2NjdaIiBmaWxsPSIjMDAxQTM0IiBmaWxsLW9wYWNpdHk9IjAuNCIvPgo8L2c+CjwvZz4KPC9zdmc+Cg==") center / 16px 16px no-repeat;
+  overflow: hidden; font-size: 0;
+  background: currentColor; color: inherit; mask: url("data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiB2aWV3Qm94PSIwIDAgMTYgMTYiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGlkPSJpY19tX3NvcnRfZmlsbGVkIj4KPGcgaWQ9IlVuaW9uIj4KPHBhdGggZD0iTTEzLjA2NjcgOS41MzMzM0MxMy41MDg1IDkuMjAxOTYgMTQuMTM1MyA5LjI5MTUxIDE0LjQ2NjcgOS43MzMzM0MxNC43OTggMTAuMTc1MiAxNC43MDg1IDEwLjgwMiAxNC4yNjY3IDExLjEzMzNMMTEuNiAxMy4xMzMzQzExLjI0NDQgMTMuNCAxMC43NTU2IDEzLjQgMTAuNCAxMy4xMzMzTDcuNzMzMzMgMTEuMTMzM0M3LjI5MTUgMTAuODAyIDcuMjAxOTYgMTAuMTc1MiA3LjUzMzMzIDkuNzMzMzNDNy44NjQ3IDkuMjkxNTEgOC40OTE1IDkuMjAxOTYgOC45MzMzMyA5LjUzMzMzTDEwIDEwLjMzMzNMMTAgMy42NjY2N0MxMCAzLjExNDM4IDEwLjQ0NzcgMi42NjY2NyAxMSAyLjY2NjY3QzExLjU1MjMgMi42NjY2NyAxMiAzLjExNDM4IDEyIDMuNjY2NjdWMTAuMzMzM0wxMy4wNjY3IDkuNTMzMzNaIiBmaWxsPSIjMDAxQTM0IiBmaWxsLW9wYWNpdHk9IjAuNCIvPgo8cGF0aCBkPSJNNy4wNjY2NiA2LjQ2NjY3QzcuNTA4NDkgNi43OTgwNCA4LjEzNTI5IDYuNzA4NDkgOC40NjY2NiA2LjI2NjY3QzguNzk4MDQgNS44MjQ4NCA4LjcwODQ5IDUuMTk4MDQgOC4yNjY2NiA0Ljg2NjY3TDUuNiAyLjg2NjY3QzUuMjQ0NDQgMi42IDQuNzU1NTUgMi42IDQuNCAyLjg2NjY3TDEuNzMzMzMgNC44NjY2N0MxLjI5MTUgNS4xOTgwNCAxLjIwMTk2IDUuODI0ODQgMS41MzMzMyA2LjI2NjY3QzEuODY0NyA2LjcwODUgMi40OTE1IDYuNzk4MDQgMi45MzMzMyA2LjQ2NjY3TDQgNS42NjY2N0w0IDEyLjMzMzNDNCAxMi44ODU2IDQuNDQ3NzEgMTMuMzMzMyA1IDEzLjMzMzNDNS41NTIyOCAxMy4zMzMzIDYgMTIuODg1NiA2IDEyLjMzMzNWNS42NjY2N0w3LjA2NjY2IDYuNDY2NjdaIiBmaWxsPSIjMDAxQTM0IiBmaWxsLW9wYWNpdHk9IjAuNCIvPgo8L2c+CjwvZz4KPC9zdmc+Cg==") center / 16px 16px no-repeat;
 }
-#listDeadline .deadline-sort-button { gap: 4px; }
-#listDeadline .deadline-sort-button:focus-visible { outline-offset: -2px; }
+:is(#listDeadline,#rgList,#exList) .deadline-sort-button { gap: 4px; }
+:is(#listDeadline,#rgList,#exList) .deadline-sort-button:focus-visible { outline-offset: -2px; }
 .table-wrap tbody td, .table-wrap tr.doctype-row td,
-#listDeadline .deadline-details-table tbody td { font-size: 14px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody td { font-size: 14px; }
 .table-wrap .paired-metric { font-size: 13px; }
-#listDeadline .deadline-details-table input[type="checkbox"],
+:is(#listDeadline,#rgList,#exList) .deadline-details-table input[type="checkbox"],
 .table-wrap input[type="checkbox"] { width: 20px; height: 20px; border-radius: 6px; }
+
+:is(#listDeadline,#rgList,#exList) .deadline-details-table { min-width:0; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table thead th[data-column],
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody tr.doc-card td { min-width:0; max-width:none; }
+:is(#widgetDeadlines,#rgDocs,#exDocs) :is(#listDeadline,#rgList,#exList) .deadline-details-table thead th[data-column] { padding-right:11px; }
+:is(#listDeadline,#rgList,#exList) .sort-label { overflow:hidden; text-overflow:ellipsis; }
+:is(#listDeadline,#rgList,#exList) .deadline-sort-button [aria-hidden] { flex:none; }
+:is(#listDeadline,#rgList,#exList,#deadlineAggregateTable,#rgTable,#exTable) .document-separator {
+  position:absolute; inset:0 0 0 auto; width:11px; display:grid; place-items:center;
+  cursor:col-resize; touch-action:none; user-select:none; outline-offset:-2px;
+}
+:is(#listDeadline,#rgList,#exList,#deadlineAggregateTable,#rgTable,#exTable) .document-separator::before {
+  content:''; width:1px; height:18px; border-radius:1px; background:color-mix(in srgb,var(--o3-text-sec) 44%,var(--preview-table-header));
+}
+:is(#listDeadline,#rgList,#exList,#deadlineAggregateTable,#rgTable,#exTable) .document-separator:is(:hover,:focus-visible,.dragging)::before {
+  height:22px; width:2px; background:var(--o3-blue);
+}
+
+#deadlineAggregateTable.custom-widths { table-layout:fixed; min-width:0; }
+#deadlineAggregateTable.custom-widths tr > :first-child { max-width:none; }
+#widgetDeadlines #deadlineAggregateTable thead tr th { padding-right:12px; overflow:hidden; text-overflow:ellipsis; }
+
+.table-sizing { border:0; margin:10px 0 6px; padding:0; display:flex; flex-wrap:wrap; gap:0 12px; }
+.table-sizing legend { padding:0; font-weight:500; }
+.table-sizing label { display:flex; align-items:center; gap:5px; cursor:pointer; min-height:32px; }
+.table-sizing input[type=radio] { margin:0; width:16px; height:16px; accent-color:var(--o3-brand); }
+#deadlineAggregateTable.fit-screen, :is(#listDeadline,#rgList,#exList) .deadline-details-table.fit-screen { table-layout:fixed; min-width:0; }
+#deadlineAggregateTable.fit-screen tr > *, :is(#listDeadline,#rgList,#exList) .fit-screen tr > :is(th,td) { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+:is(#listDeadline,#rgList,#exList) .fit-screen .deadline-detail-actions { flex-wrap:wrap; }
 
 /* preview-compact-obi.css */
 /* Compact OBI controls: InputSelect 400 and Button 400. */
@@ -1549,12 +1592,12 @@ body[data-theme="dark"] {
 }
 .table-wrap th, .table-wrap td,
 #deadlineAggregateTable th, #deadlineAggregateTable td,
-#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { padding: 4px 8px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th, :is(#listDeadline,#rgList,#exList) .deadline-details-table td { padding: 4px 8px; }
 .table-wrap thead th, #deadlineAggregateTable thead th,
-#listDeadline .deadline-details-table thead th { height: 36px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table thead th { height: 36px; }
 .table-wrap tbody td, .table-wrap tr.group-row td, .table-wrap tr.doctype-row td,
 #deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
-#listDeadline .deadline-details-table tbody td { height: 40px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody td { height: 40px; }
 .table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col) { height: 36px; }
 /* OBI's 24px icon button contains the 16px disclosure artwork. */
 .obi-row-disclosure, .obi-disclosure, #deadlineAggregateTable .deadline-aggregate-toggle {
@@ -1574,12 +1617,12 @@ body[data-theme="dark"] {
 /* Denser table rows, keeping room for controls and multi-line headings. */
 .table-wrap th, .table-wrap td,
 #deadlineAggregateTable th, #deadlineAggregateTable td,
-#listDeadline .deadline-details-table th, #listDeadline .deadline-details-table td { padding: 2px 6px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th, :is(#listDeadline,#rgList,#exList) .deadline-details-table td { padding: 2px 6px; }
 .table-wrap thead th:not(.marks-parent-col):not(.mark-child-col):not(.assigned-col):not(.internal-request-col),
-#deadlineAggregateTable thead th, #listDeadline .deadline-details-table thead th { height: 32px; }
+#deadlineAggregateTable thead th, :is(#listDeadline,#rgList,#exList) .deadline-details-table thead th { height: 32px; }
 .table-wrap tbody td, .table-wrap tr.group-row td, .table-wrap tr.doctype-row td,
 #deadlineAggregateTable tbody th, #deadlineAggregateTable tbody td,
-#listDeadline .deadline-details-table tbody td { height: 32px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody td { height: 32px; }
 .deadline-detail-group button { padding-block: 0; }
 /* Grow with data; a user-set table height remains a maximum, not empty space. */
 .table-wrap { height: auto; min-height: 0; max-height: min(var(--table-height), 88vh); }
@@ -1598,10 +1641,10 @@ body[data-theme="dark"] {
 #widgetDeadlines .assign-toolbar { justify-content: flex-start; }
 #widgetDeadlines .assign-controls { flex: 0 1 520px; min-width: 0; }
 #widgetDeadlines .op-picker-wrap { flex: 1 1 260px; min-width: 160px; max-width: 300px; }
-#listDeadline .deadline-details-table th.deadline-column-actions,
-#listDeadline .deadline-details-table td.deadline-column-actions { width: 72px; min-width: 72px; }
-#listDeadline .deadline-column-actions .btn-single-assign,
-#listDeadline .deadline-column-actions .btn-single-push { width: 24px; height: 24px; border-radius: 8px; }
+:is(#listDeadline,#rgList,#exList) .deadline-details-table th.deadline-column-actions,
+:is(#listDeadline,#rgList,#exList) .deadline-details-table td.deadline-column-actions { width: 72px; min-width: 72px; }
+:is(#listDeadline,#rgList,#exList) .deadline-column-actions .btn-single-assign,
+:is(#listDeadline,#rgList,#exList) .deadline-column-actions .btn-single-push { width: 24px; height: 24px; border-radius: 8px; }
 @media (max-width: 600px) {
   #widgetDeadlines .assign-controls { flex: 1 1 100%; }
   #widgetDeadlines .op-picker-wrap { flex: 1 1 200px; max-width: none; }
@@ -1873,6 +1916,94 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
   background-image: url("data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiB2aWV3Qm94PSIwIDAgMTYgMTYiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGlkPSJpY19zX2NoZXZyb25fZG93bl9maWxsZWQiPgo8cGF0aCBpZD0iVW5pb24iIGQ9Ik0xMC44MjA1IDUuNzQ0MTlDMTEuMjgyMiA1LjIzMTE1IDEyLjA3MjkgNS4xODg5IDEyLjU4NjEgNS42NTA0NEMxMy4wOTkyIDYuMTEyMjYgMTMuMTQwNyA2LjkwMjkyIDEyLjY3ODkgNy40MTYwNkw4LjkyODg2IDExLjU4MzFDOC42OTE4NSAxMS44NDYzIDguMzU0MzYgMTEuOTk3MSA4LjAwMDE1IDExLjk5NzFDNy42NDU3OSAxMS45OTcxIDcuMzA3NTIgMTEuODQ2NCA3LjA3MDQ2IDExLjU4MzFMMy4zMjA0NiA3LjQxNjA2QzIuODU4OTMgNi45MDI5MSAyLjkwMTE4IDYuMTEyMTcgMy40MTQyMSA1LjY1MDQ0QzMuOTI3MzYgNS4xODkwNCA0LjcxNzE4IDUuMjMxMiA1LjE3ODg2IDUuNzQ0MTlMOC4wMDAxNSA4Ljg3Nzk3TDEwLjgyMDUgNS43NDQxOVoiIGZpbGw9IiMwMDFBMzQiIGZpbGwtb3BhY2l0eT0iMC40Ii8+CjwvZz4KPC9zdmc+Cg=="), url("data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiB2aWV3Qm94PSIwIDAgMTYgMTYiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGlkPSJpY19zX2NoZXZyb25fZG93bl9maWxsZWQiPgo8cGF0aCBpZD0iVW5pb24iIGQ9Ik0xMC44MjA1IDUuNzQ0MTlDMTEuMjgyMiA1LjIzMTE1IDEyLjA3MjkgNS4xODg5IDEyLjU4NjEgNS42NTA0NEMxMy4wOTkyIDYuMTEyMjYgMTMuMTQwNyA2LjkwMjkyIDEyLjY3ODkgNy40MTYwNkw4LjkyODg2IDExLjU4MzFDOC42OTE4NSAxMS44NDYzIDguMzU0MzYgMTEuOTk3MSA4LjAwMDE1IDExLjk5NzFDNy42NDU3OSAxMS45OTcxIDcuMzA3NTIgMTEuODQ2NCA3LjA3MDQ2IDExLjU4MzFMMy4zMjA0NiA3LjQxNjA2QzIuODU4OTMgNi45MDI5MSAyLjkwMTE4IDYuMTEyMTcgMy40MTQyMSA1LjY1MDQ0QzMuOTI3MzYgNS4xODkwNCA0LjcxNzE4IDUuMjMxMiA1LjE3ODg2IDUuNzQ0MTlMOC4wMDAxNSA4Ljg3Nzk3TDEwLjgyMDUgNS43NDQxOVoiIGZpbGw9IiMwMDFBMzQiIGZpbGwtb3BhY2l0eT0iMC40Ii8+CjwvZz4KPC9zdmc+Cg==");
   filter: brightness(0) invert(1);
 }
+#deadlineAggregate {padding: 6px 8px 12px}
+:is(#widgetDeadlines,#widgetRegistrars,#widgetExecutors) .deadline-table-heading {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-start;
+  gap:2px 6px; padding:2px 0 6px; font-size:13px; line-height:20px;
+}
+.deadline-table-title {font-weight:500; min-width:76px; color:var(--o3-text)}
+.deadline-table-heading .deadline-aggregate-selection {display:inline-flex; align-items:center; flex-wrap:wrap; gap:0 4px}
+#deadlineAggregateGroupingLabel, #detailGroupingLabel, #rgDepth, #rgDocDepth, #exDepth, #exDocDepth {display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 4px}
+.deadline-table-heading .deadline-level-link {min-height:28px}
+.deadline-table-heading .deadline-small-config {min-height:32px}
+#deadlineAggregateTable tbody tr:has([data-aggregate-toggle]), :is(#listDeadline,#rgList,#exList) .deadline-detail-group {cursor:pointer}
+#deadlineAggregateTable tbody .deadline-aggregate-node button[data-aggregate-kind="row"],
+#deadlineAggregateTable tbody button[data-aggregate-kind] {font-weight:400}
+:is(#listDeadline,#rgList,#exList) {container-type:inline-size}
+#widgetDeadlines, #rgDocs, #exDocs { --level-step:16px; }
+#widgetDeadlines #deadlineAggregateTable :is(thead th,tbody th,tbody td),
+:is(#widgetDeadlines,#rgDocs,#exDocs) :is(#listDeadline,#rgList,#exList) .deadline-details-table :is(thead th,tbody td) {height:32px;padding:2px 6px}
+:is(#listDeadline,#rgList,#exList) .deadline-details-table :is(thead th,tbody td) {font-weight:400}
+#deadlineAggregateTable .deadline-aggregate-guide {flex-basis:var(--level-step)}
+#deadlineAggregateTable .deadline-aggregate-guide::after {left:50%}
+:is(#listDeadline,#rgList,#exList) .deadline-details-table :is(.deadline-column-document a,.deadline-sort-button,.deadline-detail-group button){font-weight:400}
+:is(#widgetDeadlines,#rgDocs,#exDocs) :is(#listDeadline,#rgList,#exList) .deadline-details-table tbody .deadline-detail-group td {width:auto;max-width:none;padding:0 6px;overflow:visible;text-align:left;background:var(--o3-surface-hover)}
+:is(#listDeadline,#rgList,#exList) .deadline-details-table tbody .deadline-detail-group[data-depth="0"] td {background:var(--o3-blue-light)}
+:is(#listDeadline,#rgList,#exList) .deadline-detail-group button {position:sticky;left:6px;max-width:calc(100cqi - 12px);min-height:30px;padding:0;gap:0;vertical-align:middle;font-family:inherit;font-size:14px;line-height:20px;white-space:normal}
+:is(#listDeadline,#rgList,#exList) .detail-guide {flex:0 0 var(--level-step);align-self:stretch;position:relative}
+:is(#listDeadline,#rgList,#exList) .detail-guide::before {content:'';position:absolute;left:50%;inset-block:-1px;border-left:1px solid var(--o3-text-muted)}
+:is(#listDeadline,#rgList,#exList) .detail-group-name {color:var(--o3-blue);margin-left:4px;overflow-wrap:anywhere}
+:is(#listDeadline,#rgList,#exList) .detail-group-count {margin-left:6px;font-variant-numeric:tabular-nums}
+:is(#listDeadline,#rgList,#exList) .deadline-detail-group button:hover .detail-group-name {text-decoration:underline}
+:is(#listDeadline,#rgList,#exList) .deadline-detail-group button:focus-visible {outline:2px solid var(--o3-blue)}
+ #deadlineAggregateTable .deadline-aggregate-node button[data-aggregate-kind="row"] {padding-inline:4px}
+
+:is(#widgetRegistrars,#widgetExecutors) .deadline-detail-island {margin:8px 0;min-width:0}
+:is(#widgetRegistrars,#widgetExecutors) .table-wrap {height:auto;max-height:none;min-height:0;border:0;box-shadow:none;border-radius:8px}
+:is(#rgTableSettings,#exTableSettings) {margin:0 0 0 auto;padding:0;border:0;max-height:100%;height:100%;max-width:100%}
+:is(#rgTableSettings,#exTableSettings):not([open]) {display:none}
+:is(#rgTableSettings,#exTableSettings)::backdrop {background:#0008}
+:is(#rgTableSettings,#exTableSettings) .rg-option {display:flex;align-items:center}
+:is(#rgTableSettings,#exTableSettings) h3 {font-size:14px;font-weight:500}
+:is(#rgTable,#exTable) {table-layout:fixed;min-width:0}
+:is(#rgTable,#exTable) :is(th,td) {position:relative;padding:2px 6px;height:32px;font-size:14px;font-weight:400;line-height:20px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+:is(#rgTable,#exTable) thead th {padding-right:12px;background:var(--preview-table-header);color:var(--o3-text-sec)}
+:is(#rgTable,#exTable) tr>:first-child {text-align:left;position:sticky;left:0;z-index:1}
+:is(#rgTable,#exTable) tbody tr>:first-child {background-color:var(--o3-surface)}
+:is(#rgTable,#exTable) tr.group-row td {background:var(--o3-blue-light)}
+:is(#rgTable,#exTable) tr[data-rg-branch] {cursor:pointer}
+:is(#rgTable,#exTable) tbody tr:hover td {background-color:var(--preview-table-hover)}
+:is(#rgTable,#exTable) .rg-line,:is(#rgTable,#exTable) .rg-head,.rg-tools {display:flex;align-items:center;min-width:0}
+:is(#rgTable,#exTable) .rg-head {justify-content:center;gap:4px}
+:is(#rgTable,#exTable) th:first-child .rg-head {justify-content:flex-start}
+:is(#rgTable,#exTable) .rg-guide {flex:0 0 16px;height:32px;margin-block:-3px;background:linear-gradient(var(--o3-border),var(--o3-border)) center / 1px 100% no-repeat}
+:is(#rgTable,#exTable) .rg-space {flex:0 0 24px}
+:is(#rgTable,#exTable) .rg-name,:is(#rgTable,#exTable) .sort-label {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#rgTable,#exTable) .rg-name {margin:0 6px 0 4px}
+:is(#rgTable,#exTable) .rg-extra,:is(#rgTable,#exTable) .deadline-sort-button {font:inherit;display:inline-flex;align-items:center;gap:4px;min-width:0;padding:0;background:none;border:none;color:inherit;cursor:pointer}
+:is(#rgTable,#exTable) .rg-extra {flex:0 0 22px;justify-content:center;height:22px;border-radius:6px;color:var(--o3-blue);background:var(--o3-blue-light);font-size:17px}
+:is(#rgTable,#exTable) .deadline-sort-button:hover,:is(#rgTable,#exTable) th[aria-sort] .deadline-sort-button,:is(#rgTable,#exTable) [data-rg-branch] .rg-name {color:var(--o3-blue)}
+:is(#rgTable,#exTable) .cell-btn {font-weight:400}
+:is(#rgTable,#exTable) .cell-btn[aria-pressed=true] {background:var(--o3-brand);color:white}
+:is(#rgTable,#exTable) .total-row td {font-weight:500}
+:is(#rgTable,#exTable) .total-row td:first-child {background:var(--preview-table-header)}
+.rg-tools {flex-wrap:wrap;gap:6px;font-size:13px;border-top:1px solid var(--o3-border-light);padding:6px 0}
+:is(#rgSearch,#exSearch) {margin-left:auto;width:min(100%,290px);height:32px}
+.rg-activity {font-size:13px;margin:2px 0 8px}
+.rg-activity summary {cursor:pointer;color:var(--o3-blue)}
+:is(#rgDocs,#exDocs) .chart-scroll {overflow-x:auto}
+:is(#rgDocs,#exDocs) .deadline-field-wrap {min-width:0}
+
+#exTable tr > .sticky-col {min-width:0;max-width:none;width:auto}
+#exTable tr:is(.group-row,.operator-row) {cursor:pointer}
+#exTable .paired-count-cell {min-width:0}
+#exTable .paired-count-values {min-width:0;gap:4px;justify-content:center;flex-wrap:wrap}
+#exTable .paired-metric {padding:1px 3px;font-size:13px;font-weight:400}
+#exTable .report-header-control {width:22px;min-width:22px;min-height:22px;padding:0}
+#exTable tr:is(.operator-row,.tree-depth-1) .sticky-col {padding-left:22px;--tree-guide-width:16px}
+#exTable tr.tree-depth-2 .sticky-col {padding-left:38px;--tree-guide-width:32px}
+#exTable tr.tree-depth-3 .sticky-col {padding-left:54px;--tree-guide-width:48px}
+#exTable tr.tree-depth-4 .sticky-col {padding-left:70px;--tree-guide-width:64px}
+#exTable tr:is(.operator-row,.detail-section,.doctype-row) td.sticky-col {background-image:repeating-linear-gradient(90deg, transparent 0 13px,var(--o3-border) 13px 14px,transparent 14px 16px)}
+#exTable :is(.group-name,.operator-name,.doctype-row .cell-btn) {font-weight:400;color:var(--o3-blue)}
+#exTable .total-row td {text-transform:none}
+#exTable .total-row .tree-detail-controls {float:none;display:inline-flex;margin-left:6px;vertical-align:middle}
+#deadlineSlice {border-bottom:0}
+#deadlineSlice + .assign-toolbar {border-top:0}
+
+.deadline-table-heading .table-export {background:none;white-space:nowrap;font-weight:400}
+.deadline-table-heading .table-export:enabled:hover {text-decoration:underline;text-underline-offset:3px}
+.deadline-table-heading .table-export:disabled {color:var(--o3-text-muted);cursor:default}
 
   </style>
 
@@ -1893,6 +2024,11 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
     <button id="btnApplyUpdate" type="button" class="btn btn-primary">Перезагрузить расширение</button>
   </main>
 
+  <main id="sedUnavailable" class="update-card" aria-labelledby="sedMissingTitle" hidden>
+    <h1 id="sedMissingTitle" tabindex="-1">Нет доступа к вкладке СЭД</h1>
+    <p>Откройте СЭД в этом браузере и войдите в систему. Если вкладка уже открыта, обновите её.</p>
+    <button id="retrySed" class="btn btn-primary" type="button">Проверить снова</button>
+  </main>
   <div id="dashboardContent" hidden inert>
   <!-- Верхняя панель: переключатель виджетов + кнопка версии + переключатель Тёмной/Светлой темы -->
   <header class="header-row">
@@ -1904,18 +2040,15 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
     </div>
     <div class="top-actions" id="exHeaderActions">
       <div class="as-of-badge">Актуально на: <strong id="exAsOfTime">—</strong></div>
-      <button id="exBtnCsv" class="btn btn-light">Скачать CSV</button>
       <button id="exBtnReload" class="btn btn-light" title="Обновить отчёт за день и текущие очереди">Обновить</button>
       <button id="exBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
     </div>
     <div class="top-actions" id="rgHeaderActions" hidden>
       <div class="as-of-badge">Актуально на: <strong id="rgAsOfTime">—</strong></div>
-      <button id="rgBtnCsv" class="btn btn-light">Скачать CSV</button>
       <button id="rgBtnReload" class="btn btn-light">Обновить</button>
       <button id="rgBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
     </div>
     <div class="top-actions" id="dlHeaderActions" hidden>
-      <button id="btnCsvDeadline" class="btn btn-light" title="Скачать показанные документы" disabled>Скачать CSV</button>
       <button id="dlBtnReload" class="btn btn-light">Обновить</button>
       <button id="dlBtnExpandTab" class="btn btn-ghost">На весь экран ↗</button>
     </div>
@@ -1923,6 +2056,10 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
     <button id="btnThemeToggle" class="theme-btn" title="Переключить Светлую / Тёмную тему">Тёмная</button>
   </header>
 
+  <section id="widgetStart" class="widget-start" aria-labelledby="widgetStartTitle" hidden>
+    <h2 id="widgetStartTitle"></h2>
+    <button id="widgetStartLoad" class="btn btn-primary" type="button">Загрузить данные</button>
+  </section>
   <section id="widgetDeadlines" class="deadline-panel" aria-labelledby="tabDeadlines" hidden>
     <div class="deadline-filter-island">
       <div class="deadline-heading">
@@ -1945,7 +2082,8 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
       </div>
     </div>
       <div id="deadlineAggregate" class="deadline-aggregate">
-        <div class="deadline-aggregate-toolbar">
+        <div class="deadline-aggregate-toolbar deadline-table-heading">
+          <strong class="deadline-table-title">Сводка</strong>
           <span class="deadline-aggregate-selection">Группировка: <span id="deadlineAggregateGroupingLabel"></span></span>
           <details id="deadlineAggregateConfig" class="deadline-aggregate-config">
             <summary class="deadline-small-config" title="Настроить группировку сводной таблицы">Настроить</summary>
@@ -1953,6 +2091,7 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
               <div class="deadline-settings-head"><h2 id="deadlineAggregateTitle">Группировка сводки</h2><button type="button" id="deadlineAggregateClose" aria-label="Закрыть">×</button></div>
               <div class="deadline-settings-content">
               <p>Порядок определяет вложенность групп.</p>
+              <fieldset class="table-sizing"><legend>Ширина таблицы</legend><label><input type="radio" name="summarySize" value="scroll" id="summarySizeScroll">Горизонтальная прокрутка</label><label><input type="radio" name="summarySize" value="fit" id="summarySizeFit">Вместить в экран</label></fieldset>
               <div id="deadlineAggregateLevels" class="deadline-settings-list"></div>
               <label>Добавить группировку <select id="deadlineAggregateAdd"></select></label>
               <p id="deadlineAggregateConflict" role="status" hidden>Настройки изменились в другом окне. Загрузите их перед применением: текущие несохранённые изменения будут потеряны.</p>
@@ -1960,8 +2099,6 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
               </div><div class="deadline-settings-foot"><button type="button" id="deadlineAggregateApply" class="btn btn-primary">Применить</button><button type="button" id="deadlineAggregateCancel" class="btn btn-ghost">Отмена</button><button type="button" id="deadlineAggregateDefaults" class="btn btn-ghost">Вернуть по умолчанию</button></div>
             </section>
           </details>
-          <span id="deadlineAggregateSelection" class="deadline-aggregate-selection" role="status"></span>
-          <button type="button" id="deadlineAggregateReset" class="btn btn-ghost" hidden>Сбросить выбор</button>
         </div>
         <p id="deadlineAggregateStatus" class="deadline-aggregate-status" role="status"></p>
         <div class="deadline-aggregate-scroll" role="region" aria-label="Распределение документов по срокам" tabindex="0">
@@ -1977,6 +2114,11 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
         </div>
       </div>
     <div class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading"><strong class="deadline-table-title">Документы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="detailGroupingLabel" role="status"></span></span>
+        <button type="button" class="deadline-small-config" id="detailGroupingOpen" aria-haspopup="dialog" aria-label="Настроить группировку документов">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="btnCsvDeadline" aria-label="Скачать CSV — документы по сроку" disabled>Скачать CSV</button>
+      </div>
       <div class="assign-toolbar">
         <label class="assign-select-all">
           <input type="checkbox" id="chkAllDeadline">
@@ -2040,15 +2182,35 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
         Уникальных меток: <strong id="exSysMarksCount">0</strong>
       </div>
     </div>
-    <div class="deadline-view-toolbar widget-table-toolbar">
-      <div class="deadline-view-title"><strong>Исполнители</strong>
-        <details class="widget-table-settings" id="exTableSettings">
-          <summary class="deadline-small-config">Настройки</summary>
-          <div class="widget-table-settings-menu"><label><input type="checkbox" id="exShowStatuses"> Показывать статусы сотрудников</label></div>
-        </details>
+    <div class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Исполнители</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="exDepth">
+          <button type="button" class="deadline-level-link" data-widget-depth="group">Группа</button> →
+          <button type="button" class="deadline-level-link" data-widget-depth="person">Исполнитель</button> →
+          <button type="button" class="deadline-level-link" data-widget-depth="documents">Документы и запросы</button>
+        </span></span>
+        <button type="button" class="deadline-small-config" id="exConfigure" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="exBtnCsv" aria-label="Скачать CSV — сводка исполнителей" disabled>Скачать CSV</button>
       </div>
-    </div>
-    <div class="table-wrap">
+      <dialog id="exTableSettings" class="deadline-detail-settings" aria-labelledby="exTitle">
+        <div class="deadline-settings-head"><h2 id="exTitle">Настройки таблицы</h2><button type="button" data-ex-close aria-label="Закрыть">×</button></div>
+        <div class="deadline-settings-content">
+          <fieldset class="table-sizing"><legend>Ширина таблицы</legend>
+            <label><input type="radio" name="exSize" id="exFit">Вместить в экран</label>
+            <label><input type="radio" name="exSize" id="exScroll">Горизонтальная прокрутка</label>
+          </fieldset>
+          <label class="rg-option"><input type="checkbox" id="exShowStatuses">Показывать статусы сотрудников</label>
+          <label class="rg-option"><input type="checkbox" id="exShowBreakdown">Детализация по меткам</label>
+          <label class="rg-option"><input type="checkbox" id="exShowMarks">Отдельный столбец для каждой метки</label>
+        </div>
+        <div class="deadline-settings-foot">
+          <button type="button" class="btn btn-primary" id="exApply">Применить</button>
+          <button type="button" class="btn btn-ghost" data-ex-close>Отмена</button>
+          <button type="button" class="btn btn-ghost" id="exDefaults">Вернуть по умолчанию</button>
+        </div>
+      </dialog>
+      <div class="table-wrap">
       <div id="exSkeleton" class="sk-wrap">
         <div class="sk-line"></div>
         <div class="sk-line"></div>
@@ -2065,7 +2227,63 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
         </tbody>
       </table>
     </div>
-    <div class="table-height-resizer" title="Потяните для изменения высоты; двойной щелчок вернёт автоматическую высоту"></div>
+    </div>
+    <div id="exDocs" class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Документы и запросы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="exDocDepth"></span></span>
+        <button type="button" class="deadline-small-config" id="exDocSettings" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="exDocCsv" aria-label="Скачать CSV — документы и запросы исполнителей" disabled>Скачать CSV</button>
+      </div>
+      <div class="rg-tools">
+        <span id="exSlice" role="status"></span>
+        <button type="button" class="deadline-small-config" id="exClear" hidden>Сбросить</button>
+        <input type="search" class="o3-dd-search" id="exSearch" placeholder="Поиск по документам и запросам" aria-label="Поиск по документам и запросам">
+      </div>
+      <details class="rg-activity"><summary>Активность по времени</summary><div id="exdrActivityCard" class="activity-card">
+      <div class="act-stats-row">
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="exactFirstLbl">Первый документ</div>
+          <div class="act-stat-val" id="exactFirstVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="exactLastLbl">Последний документ</div>
+          <div class="act-stat-val" id="exactLastVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Активный диапазон</div>
+          <div class="act-stat-val" id="exactSpanVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Пик (15 мин)</div>
+          <div class="act-stat-val" id="exactPeakVal">—</div>
+        </div>
+      </div>
+
+      <div class="chart-header">
+        <span id="exactChartTitle">График активности по 15-минутным интервалам (кликните на столбик для фильтрации списка)</span>
+        <button id="exbtnClearSlotFilter" class="link-mini" style="display:none; font-weight:700; color:var(--o3-blue);">✕ Сбросить фильтр интервала</button>
+      </div>
+      <div class="chart-scroll">
+        <div id="exactChartBars" class="chart-bars"></div>
+        <div class="chart-axis">
+          <span>00:00</span>
+          <span>03:00</span>
+          <span>06:00</span>
+          <span>09:00</span>
+          <span>12:00</span>
+          <span>15:00</span>
+          <span>18:00</span>
+          <span>21:00</span>
+          <span>23:45</span>
+        </div>
+      </div>
+    </div>
+
+    </details>
+      <div id="exList" tabindex="0" role="region" aria-label="Документы и запросы исполнителей"></div>
+      <div id="exDocHost"></div>
+    </div>
   </div>
 
   <!-- ======================================================================= -->
@@ -2110,15 +2328,33 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
         Уникальных меток: <strong id="rgSysMarksCount">0</strong>
       </div>
     </div>
-    <div class="deadline-view-toolbar widget-table-toolbar">
-      <div class="deadline-view-title"><strong>Регистраторы</strong>
-        <details class="widget-table-settings" id="rgTableSettings">
-          <summary class="deadline-small-config">Настройки</summary>
-          <div class="widget-table-settings-menu"><label><input type="checkbox" id="rgShowStatuses"> Показывать статусы сотрудников</label></div>
-        </details>
+        <div class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Регистраторы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="rgDepth"></span></span>
+        <button type="button" class="deadline-small-config" id="rgConfigure" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="rgBtnCsv" aria-label="Скачать CSV — сводка регистраторов" disabled>Скачать CSV</button>
       </div>
-    </div>
-    <div class="table-wrap">
+      <dialog id="rgTableSettings" class="deadline-detail-settings" aria-labelledby="rgTitle">
+        <div class="deadline-settings-head"><h2 id="rgTitle">Настройки таблицы</h2><button type="button" data-rg-close aria-label="Закрыть">×</button></div>
+        <div class="deadline-settings-content">
+          <h3>Группировка</h3>
+          <p>Порядок определяет вложенность групп.</p>
+          <div class="deadline-settings-list" id="rgLevels"></div>
+          <label>Добавить группировку<select id="rgAdd"></select></label>
+          <fieldset class="table-sizing"><legend>Ширина таблицы</legend>
+            <label><input type="radio" name="rgSize" id="rgFit">Вместить в экран</label>
+            <label><input type="radio" name="rgSize" id="rgScroll">Горизонтальная прокрутка</label>
+          </fieldset>
+          <label class="rg-option"><input type="checkbox" id="rgShowStatuses">Показывать статусы сотрудников</label>
+        </div>
+        <div class="deadline-settings-foot">
+          <button type="button" class="btn btn-primary" id="rgApply">Применить</button>
+          <button type="button" class="btn btn-ghost" data-rg-close>Отмена</button>
+          <button type="button" class="btn btn-ghost" id="rgDefaults">Вернуть по умолчанию</button>
+        </div>
+      </dialog>
+<div class="table-wrap">
       <div id="rgSkeleton" class="sk-wrap">
         <div class="sk-line"></div>
         <div class="sk-line"></div>
@@ -2135,7 +2371,64 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
         </tbody>
       </table>
     </div>
-    <div class="table-height-resizer" title="Потяните для изменения высоты; двойной щелчок вернёт автоматическую высоту"></div>
+        </div>
+    <div id="rgDocs" class="deadline-detail-island">
+      <div class="deadline-view-toolbar deadline-table-heading">
+        <strong class="deadline-table-title">Документы</strong>
+        <span class="deadline-aggregate-selection">Группировка: <span id="rgDocDepth"></span></span>
+        <button type="button" class="deadline-small-config" id="rgDocSettings" aria-haspopup="dialog">Настроить</button>
+        <button type="button" class="deadline-small-config table-export" id="rgDocCsv" aria-label="Скачать CSV — документы регистраторов" disabled>Скачать CSV</button>
+      </div>
+      <div class="rg-tools">
+        <span id="rgSlice" role="status"></span>
+        <button type="button" class="deadline-small-config" id="rgClear" hidden>Сбросить</button>
+        <input type="search" class="o3-dd-search" id="rgSearch" placeholder="Поиск по документам" aria-label="Поиск по документам">
+      </div>
+      <details class="rg-activity"><summary>Активность регистрации</summary><div id="rgdrActivityCard" class="activity-card">
+      <div class="act-stats-row">
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="rgactFirstLbl">Первый документ</div>
+          <div class="act-stat-val" id="rgactFirstVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl" id="rgactLastLbl">Последний документ</div>
+          <div class="act-stat-val" id="rgactLastVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Активный диапазон</div>
+          <div class="act-stat-val" id="rgactSpanVal">—</div>
+        </div>
+        <div class="act-stat-box">
+          <div class="act-stat-lbl">Пик (15 мин)</div>
+          <div class="act-stat-val" id="rgactPeakVal">—</div>
+        </div>
+      </div>
+
+      <div class="chart-header">
+        <span id="rgactChartTitle">График активности по 15-минутным интервалам (кликните на столбик для фильтрации списка)</span>
+        <button id="rgbtnClearSlotFilter" class="link-mini" style="display:none; font-weight:700; color:var(--o3-blue);">✕ Сбросить фильтр интервала</button>
+      </div>
+      <div class="chart-scroll">
+        <div id="rgactChartBars" class="chart-bars"></div>
+        <div class="chart-axis">
+          <span>00:00</span>
+          <span>03:00</span>
+          <span>06:00</span>
+          <span>09:00</span>
+          <span>12:00</span>
+          <span>15:00</span>
+          <span>18:00</span>
+          <span>21:00</span>
+          <span>23:45</span>
+        </div>
+      </div>
+    </div>
+
+    </details>
+      <div id="rgList" tabindex="0" role="region" aria-label="Документы регистраторов"></div>
+      <div id="rgDocHost"></div>
+    </div>
+
   </div>
 
   <!-- Аккордеон с детальными логами работы и ошибок -->

@@ -58,7 +58,7 @@ button, input, select, textarea { font-family: inherit; }
 .o3-filter-trigger:focus-visible, .o3-dd-search:focus-visible, .op-picker-input:focus-visible,
 .deadline-settings-content :is(input, select):focus-visible, .deadline-aggregate-config-panel select:focus-visible,
 .inline-due-date:focus-visible, .accent-date:focus-within { outline: 2px solid var(--o3-blue); outline-offset: 1px; }
-.o3-dd-search:focus, .op-picker-input:focus, .deadline-settings-content :is(input, select):focus,
+.o3-dd-search:focus, .op-picker-input:focus, .deadline-settings-content :is(input[type="search"], select):focus,
 .deadline-aggregate-config-panel select:focus { border-color: var(--o3-blue); background-color: var(--o3-surface); }
 .o3-dd-search:disabled, .op-picker-input:disabled, .deadline-settings-content :is(input, select):disabled,
 .deadline-aggregate-config-panel select:disabled { opacity: .55; cursor: not-allowed; }
@@ -132,3 +132,13 @@ body[data-theme="dark"] {
 .o3-dd-empty { padding: 10px; color: var(--o3-text-sec); font-size: 13px; }
 .o3-dropdown { max-height: calc(100vh - 24px); }
 .o3-dd-list { max-height: min(264px, calc(100vh - 100px)); }
+
+.deadline-settings-row > :nth-child(2) { flex: 1; min-width: 0; }
+.settings-grip { flex: 0 0 20px; text-align:center; font: 18px/30px system-ui; color:var(--o3-text-sec); user-select:none; }
+.settings-grip[data-grip] { cursor:grab; touch-action:none; }
+.settings-grip[data-grip]:hover { color:var(--o3-blue); }
+.deadline-settings-row.settings-dragging { position:relative; z-index:2; background:var(--o3-surface); box-shadow:0 3px 10px #001c4826; border-radius:6px; }
+.settings-dragging .settings-grip[data-grip] { cursor:grabbing; color:var(--o3-blue); }
+@media (prefers-reduced-motion:no-preference) {
+  .deadline-settings-row:not(.settings-dragging) { transition:transform 150ms ease-out; }
+}

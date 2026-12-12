@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.27';
+const PANEL_BUILD_VERSION = '3.1.28';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -1204,6 +1204,7 @@ async function changeDeadlinePeriod(period, force = false) {
   const retry = Boolean(dueDateError);
   dueDateError = '';
   if (!date || (!force && !retry && date === cached)) {
+    if (date && !sameView) collapseDeadlineTables(period === 'overdue' ? rawOverdueDocs : rawDatedDocs);
     renderDeadlinePanel();
     return;
   }
@@ -1464,6 +1465,19 @@ function setDetailDepth(docs, keys, depth, collapsed = deadlineCollapsedGroups) 
   }
 }
 // Hidden descendants are already closed. Close every visible branch below this row too.
+function collapseDeadlineTables(docs) {
+  setDetailDepth(docs, deadlineViewSettings.table.groups, 1);
+  deadlineAggregateCollapsed.clear();
+  const levels = [deadlineAggregateGrouping, deadlineAggregateSecondGrouping, deadlineAggregateThirdGrouping].filter(Boolean);
+  for (const doc of docs) {
+    const path = [];
+    for (const kind of levels.slice(0, -1)) {
+      path.push({ kind, value: deadlineGroup(doc, kind) });
+      deadlineAggregateCollapsed.add(deadlinePathKey(path));
+    }
+  }
+}
+
 function toggleTreeBranch(button, collapsed, aggregate) {
   const attr = aggregate ? 'data-aggregate-toggle' : 'data-deadline-collapse';
   const keyOf = el => aggregate ? decodeURIComponent(el.getAttribute(attr)) : el.getAttribute(attr);
@@ -3033,6 +3047,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     st.loading = false;
     if (mode === 'registrars') dispatchedLoads.delete(mode);
     st.docs = msg.payload.items || [];
+    collapseReportTables(mode);
     st.fetchedAt = msg.payload.fetchedAt || new Date().toISOString();
     st.hasLoadedOnce = true;
 
@@ -3060,6 +3075,7 @@ chrome.runtime.onMessage.addListener((msg) => {
       rawHoldDocs = msg.payload.onHoldDocs;
       rawInternalRequestsInWork = msg.payload.internalRequestsInWork;
       rawInternalRequestsOnHold = msg.payload.internalRequestsOnHold;
+      collapseReportTables('executors');
       executorQueues.fetchedAt = msg.payload.fetchedAtIso;
       executorQueues.requestId = null;
       showQueueStatus();
@@ -3079,6 +3095,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     requestStep = msg.payload.error ? 'error' : 'done';
     renderExecutorSteps();
     rawClosedInternalRequestDocs = msg.payload.closedInternalRequests || [];
+    if (!msg.payload.error) collapseReportTables('executors');
     document.getElementById('internalRequestWarning').hidden = !msg.payload.error;
     if (msg.payload.error) addLog('warn', `Не удалось загрузить внутренние запросы: ${msg.payload.error}`);
     populateDropdowns('executors');
@@ -3112,6 +3129,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     dispatchedLoads.delete('deadlines');
     activeDueRequest = '';
     dueDateError = msg.payload.error || '';
+    if (!dueDateError) collapseDeadlineTables(msg.payload.dueTodayDocs || []);
     if (deadlinePeriod === 'overdue') {
       loadedOverdueIncomplete = !dueDateError && Boolean(msg.payload.incomplete);
       loadedOverdueYMD = dueDateError ? '' : targetDueYMD;
@@ -3309,6 +3327,23 @@ function rgExpand(depth) {
     }
   }
 }
+function collapseReportTables(mode) {
+  const st = STATE[mode];
+  if (mode === 'registrars') {
+    rgExpand(0);
+    registrarDetails.collapse(st.docs);
+    return;
+  }
+  setAllGroupsExpanded(st, false);
+  st.expandedUsers.clear();
+  st.expandedGroupDocTypes.clear();
+  st.expandedGroupRequestThemes.clear();
+  st.expandedUserRequestThemes.clear();
+  st.totalDocTypesExpanded = st.totalRequestThemesExpanded = st.allUsersExpanded = false;
+  executorDetails.collapse([...st.docs, ...rawAssignedDocs, ...rawHoldDocs,
+    ...rawClosedInternalRequestDocs, ...rawInternalRequestsInWork, ...rawInternalRequestsOnHold]);
+}
+
 function rgUpdate() {
   animateTreeChange(rgEl('Table'),()=>renderWidgetTable('registrars'));
 }
@@ -3559,7 +3594,9 @@ function initRgDocs(){
   initDocumentControls({prefix,rgCollapsed,readRgDetails,rgNormalize,rgDetailKey,rgDetailWidths,rgDetailDefaults,
     get visible(){return rgVisible;},redraw(view){rgDetails=view;renderRgDocs();}});
 }
-return {init:initRgDocs,clear(){rgSubset=null;rgSlot=null;},
+return {init:initRgDocs,
+  collapse(docs){setDetailDepth(docs,rgDetails.table.groups,1,rgCollapsed);},
+  clear(){rgSubset=null;rgSlot=null;},
   select(item){selectRgSlice(rgSubset && item.sliceKey===rgSubset.sliceKey?null:item);},
   update(docs,extra=[]){
     const sources=[docs,...extra];

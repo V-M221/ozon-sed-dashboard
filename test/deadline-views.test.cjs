@@ -220,3 +220,46 @@ test('report CSV serializes only the selected records and distinguishes requests
    assert.equal(docs.split('\r\n').length,2);
  });
 });
+
+test('fresh deadline data closes both trees through every depth, preserving flat rows',()=>{
+  const c=context();
+  Object.assign(c,{deadlineAggregateGrouping:'type',deadlineAggregateSecondGrouping:'queue',
+    deadlineAggregateThirdGrouping:'origin',deadlineAggregateCollapsed:new Set(['old']),
+    deadlinePathKey:JSON.stringify});
+  const docs=[{documentTypeName:'A',ticket:{queue:{name:'Q'}},origin:'EMAIL'}];
+  vm.runInContext("deadlineViewSettings.table.groups=['type','queue']",c);
+  const rows=()=>c.deadlineGroupRows(docs,['type','queue'],()=>'<doc>');
+  for(let i=0;i<2;i++){
+    c.collapseDeadlineTables(docs);
+    assert.deepEqual([...c.deadlineAggregateCollapsed].map(k=>JSON.parse(k).length),[1,2]);
+    assert.doesNotMatch(rows(),/data-depth="1"|<doc>/);
+    c.token=rows().match(/data-deadline-collapse="([^"]+)"/)[1];
+    vm.runInContext('deadlineCollapsedGroups.delete(token)',c);
+    assert.match(rows(),/data-depth="1"/);
+    assert.doesNotMatch(rows(),/<doc>/);
+    c.deadlineAggregateCollapsed.clear();
+    c.setDetailDepth(docs,['type','queue'],3);
+  }
+  assert.equal(c.deadlineGroupRows(docs,[],()=>'<doc>'),'<doc>');
+});
+
+test('each report clears its own summary, totals and grouped detail on reload',()=>{
+  const c=context();
+  const ex={docs:[{documentTypeName:'A'}],groupsExpandedByDefault:true,totalDocTypesExpanded:true,
+    totalRequestThemesExpanded:true,allUsersExpanded:true,groupExpansion:new Map([['A',true]])};
+  for(const key of ['expandedUsers','expandedGroupDocTypes','expandedGroupRequestThemes','expandedUserRequestThemes'])ex[key]=new Set(['old']);
+  const rg={docs:[{documentTypeName:'B'}]};
+  const detail=()=>({closed:new Set(),collapse(docs){c.setDetailDepth(docs,['type'],1,this.closed)}});
+  Object.assign(c,{STATE:{executors:ex,registrars:rg},rgOpen:new Set(['A']),rgTypes:new Set(['total']),
+    rgView:{levels:['group']},executorDetails:detail(),registrarDetails:detail(),rawAssignedDocs:[{documentTypeName:'C'}],
+    rawHoldDocs:[],rawClosedInternalRequestDocs:[],rawInternalRequestsInWork:[],rawInternalRequestsOnHold:[]});
+  vm.runInContext(source.slice(source.indexOf('function setAllGroupsExpanded('),source.indexOf('const rgNames ='))+
+    source.slice(source.indexOf('function rgExpand('),source.indexOf('function rgUpdate(')),c);
+  c.collapseReportTables('registrars');
+  assert.equal(c.rgOpen.size+c.rgTypes.size,0);
+  assert.equal(c.registrarDetails.closed.size,1);
+  assert.equal(ex.groupsExpandedByDefault,true);
+  c.collapseReportTables('executors');
+  assert.equal(c.executorDetails.closed.size,2);
+  for(const [key,value] of Object.entries(ex))if(key!=='docs')assert.equal(typeof value==='boolean'?value:value.size,typeof value==='boolean'?false:0,key);
+});

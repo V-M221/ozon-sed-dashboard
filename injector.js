@@ -568,21 +568,21 @@
     return fetchInternalRequestsByFilter(filter, 'Запрос закрытых внутренних запросов', checkActive);
   }
 
-  async function fetchActiveInternalRequests(checkActive) {
+  async function fetchActiveInternalRequests(checkActive, options) {
     const filter = {
-      alertStatusIn: ['ASSIGNED', 'ON_HOLD'],
+      alertStatusIn: options.heldRequests === false ? ['ASSIGNED'] : ['ASSIGNED', 'ON_HOLD'],
       createdFrom: '2026-01-01T00:00:00+03:00',
       createdTo: '2027-12-31T23:59:59+03:00'
     };
     return fetchInternalRequestsByFilter(filter, 'Запрос внутренних запросов в работе и на удержании', checkActive);
   }
 
-  async function postClosedInternalRequests(dateYMD, requestId) {
+  async function postClosedInternalRequests(dateYMD, requestId, options) {
     if (!activeDates.has(requestId)) return;
     let requests = [];
     let error = '';
     try {
-      const closed = await fetchClosedInternalRequestsByDate(dateYMD, () => requireActive(activeDates, requestId));
+      const closed = options.closedRequests === false ? {requests:[], errors:[]} : await fetchClosedInternalRequestsByDate(dateYMD, () => requireActive(activeDates, requestId));
       requests = closed.requests;
       error = closed.errors.join(' · ');
     } catch (err) {
@@ -734,13 +734,18 @@
   }
 
   // === ОТДЕЛЬНЫЙ ПЕРЕЗАПРОС ДОКУМЕНТОВ ПО ВЫБРАННОЙ ДАТЕ ИСТЕЧЕНИЯ СРОКА ===
-  async function fetchSingleDueDateDocs(dueDateYMD, requestId, overdue) {
+  function directionFilter(options) {
+    return ['INCOMING','OUTGOING'].includes(options.heading) ? {heading: options.heading} : {};
+  }
+
+  async function fetchSingleDueDateDocs(dueDateYMD, requestId, overdue, options = {}) {
     activeDates.add(requestId);
     const checkActive = () => requireActive(activeDates, requestId);
     try {
       const targetDueYMD = dueDateYMD || new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
 
       const dueDateFilter = {
+        ...directionFilter(options),
         statusIn: OPEN_SED_STATUSES,
         documentCreatedFrom: "2026-01-01T00:00:00+03:00",
         documentCreatedTo: "2027-12-31T23:59:59+03:00",
@@ -778,14 +783,19 @@
     }
   }
 
-  async function fetchExecutorSections(closedDateYMD, requestId, includeQueues) {
-    if (!includeQueues) return postClosedInternalRequests(closedDateYMD, requestId);
+  async function fetchExecutorSections(closedDateYMD, requestId, includeQueues, options) {
+    if (!includeQueues) return postClosedInternalRequests(closedDateYMD, requestId, options);
 
     const checkActive = () => requireActive(activeLoads, requestId);
     const documents = await Promise.allSettled(['ASSIGNED', 'ON_HOLD'].map(async status => {
       let docs;
       try {
+        if ((status === 'ASSIGNED' ? options.work : options.hold) === false) {
+          docs = [];
+          return docs;
+        }
         docs = await fetchAllByFilter({
+          ...directionFilter(options),
           statusIn: [status],
           documentCreatedFrom: '2026-01-01T00:00:00+03:00',
           documentCreatedTo: '2027-12-31T23:59:59+03:00'
@@ -799,11 +809,11 @@
     }));
     if (!activeLoads.has(requestId)) return;
 
-    const closedRequests = postClosedInternalRequests(closedDateYMD, requestId);
+    const closedRequests = postClosedInternalRequests(closedDateYMD, requestId, options);
     try {
       const failed = documents.find(result => result.status === 'rejected');
       if (failed) throw failed.reason;
-      const active = await fetchActiveInternalRequests(checkActive);
+      const active = options.activeRequests === false ? {requests:[],errors:[]} : await fetchActiveInternalRequests(checkActive, options);
       if (active.errors.length) throw new Error(active.errors.join(' · '));
       if (activeLoads.has(requestId)) {
         window.postMessage({
@@ -828,7 +838,7 @@
     await closedRequests;
   }
 
-  async function liveFetchByDate(targetDateYMD, mode, requestId = Math.random().toString(36), includeQueues = true, includeDay = true) {
+  async function liveFetchByDate(targetDateYMD, mode, requestId = Math.random().toString(36), includeQueues = true, includeDay = true, options = {}) {
     activeLoads.add(requestId);
     if (includeDay) activeDates.add(requestId);
 
@@ -846,10 +856,10 @@
 
     try {
       if (activeDates.has(requestId)) {
-        await fetchDailyDocuments(targetDateYMD, activeMode, requestId);
+        await fetchDailyDocuments(targetDateYMD, activeMode, requestId, options);
       }
       if (activeMode === 'executors' && activeLoads.has(requestId)) {
-        await fetchExecutorSections(targetDateYMD, requestId, includeQueues);
+        await fetchExecutorSections(targetDateYMD, requestId, includeQueues, options);
       }
     } finally {
       activeDates.delete(requestId);
@@ -857,7 +867,7 @@
     }
   }
 
-  async function fetchDailyDocuments(targetDateYMD, activeMode, requestId) {
+  async function fetchDailyDocuments(targetDateYMD, activeMode, requestId, options) {
     const checkActive = () => requireActive(activeDates, requestId);
     let exactFilter;
     if (activeMode === 'registrars') {
@@ -876,6 +886,7 @@
       };
     }
 
+    Object.assign(exactFilter, directionFilter(options));
     logRequestFilter(`Фильтр countDocuments [${activeMode}]`, exactFilter);
     logRequestFilter(`Фильтр searchDocuments [${activeMode}]`, exactFilter);
 
@@ -1005,11 +1016,11 @@
 
     if (event.data.type === 'FETCH_DATE') {
       const p = event.data.payload || {};
-      liveFetchByDate(p.dateYMD, p.mode, p.requestId, p.includeQueues, p.includeDay);
+      liveFetchByDate(p.dateYMD, p.mode, p.requestId, p.includeQueues, p.includeDay, p.options);
     }
     if (event.data.type === 'FETCH_DUE_DATE') {
       const p = event.data.payload || {};
-      fetchSingleDueDateDocs(p.dueDateYMD, p.requestId, p.overdue);
+      fetchSingleDueDateDocs(p.dueDateYMD, p.requestId, p.overdue, p.options);
     }
     if (event.data.type === 'STOP_DATE' || event.data.type === 'STOP_FETCH') {
       activeDates.delete(event.data.payload?.requestId);

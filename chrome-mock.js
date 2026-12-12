@@ -15,6 +15,21 @@
   }
 
   function emitRuntimeMessage(msg, requestId, dated = false) {
+    const p=msg.payload;
+    const o=loadOptions[msg.type==='DUE_DATE_RESULT'?'deadlines':p?.mode||'executors'];
+    if(o&&p){
+      const docs=items=>o.heading?items.filter(i=>i.heading===o.heading):items;
+      if(msg.type==='LIVE_RESULT')p.items=docs(p.items);
+      if(msg.type==='DUE_DATE_RESULT')p.dueTodayDocs=docs(p.dueTodayDocs);
+      if(msg.type==='EXECUTOR_SECTION_PROGRESS')p.docs=(p.status==='ASSIGNED'?o.work:o.hold)?docs(p.docs):[];
+      if(msg.type==='CLOSED_INTERNAL_REQUESTS_RESULT'&&!o.closedRequests)p.closedInternalRequests=[];
+      if(msg.type==='EXECUTOR_WORKLOAD_RESULT'){
+        p.assignedDocs=o.work?docs(p.assignedDocs):[];
+        p.onHoldDocs=o.hold?docs(p.onHoldDocs):[];
+        if(!o.activeRequests)p.internalRequestsInWork=[];
+        if(!o.heldRequests)p.internalRequestsOnHold=[];
+      }
+    }
     const timer = setTimeout(() => {
       pendingMessages.delete(timer);
       listeners.forEach((fn) => {

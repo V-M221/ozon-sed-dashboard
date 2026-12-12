@@ -3,7 +3,8 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.29';
+const loadOptions = {};
+const PANEL_BUILD_VERSION = '3.1.30';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -916,6 +917,10 @@ function renderExecutorSteps() {
     : [requestStep,queueSteps[2]].includes('waiting') ? 'waiting' : 'done';
   const steps = [['Закрытые',dayStep],['На удержании',queueSteps[0]],['В работе',queueSteps[1]],
     ...documentSteps('executors'),['Запросы',requests]];
+  const opts=loadOptions.executors || {};
+  for(const [name,enabled] of [['В работе',opts.work],['На удержании',opts.hold],['Запросы',opts.activeRequests || opts.closedRequests]]) {
+    if(enabled===false) steps.splice(steps.findIndex(([title])=>title===name),1);
+  }
   paintSteps('ex',steps);
   const failed = steps.some(([,state])=>state==='error');
   document.getElementById('exProgressBar').classList.toggle('active', Boolean(running || failed));
@@ -1045,7 +1050,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   if (includeQueues) stopDispatchedLoad('queues', 'STOP_FETCH');
   stopDispatchedLoad(mode, 'STOP_DATE');
   if (mode === 'executors') {
-    closedRequestsLoading = true;
+    closedRequestsLoading = loadOptions.executors?.closedRequests !== false;
     dayStep = 'active';
     requestStep = 'waiting';
     if (includeQueues) queueSteps = ['waiting','waiting','waiting'];
@@ -1103,7 +1108,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
     await sendWidgetCommand(tab.id, {
       target: 'INJECTOR',
       type: 'FETCH_DATE',
-      payload: { dateYMD, mode, requestId, includeDay, includeQueues: loadQueues }
+      payload: { dateYMD, mode, requestId, options: loadOptions[mode], includeDay, includeQueues: loadQueues }
     });
   } catch (e) {
     if (requestId === executorQueues.requestId) finishQueueError(e.message);
@@ -1283,7 +1288,7 @@ async function changeDeadlinePeriod(period, force = false) {
     if (panelAccess !== 'ready' || requestId !== activeDueRequest) return;
     dispatchedLoads.set('deadlines', { tabId: tab.id, requestId });
     await sendWidgetCommand(tab.id, {
-      target: 'INJECTOR', type: 'FETCH_DUE_DATE', payload: { dueDateYMD: date, overdue: period === 'overdue', requestId }
+      target: 'INJECTOR', type: 'FETCH_DUE_DATE', payload: { dueDateYMD: date, options: loadOptions.deadlines, overdue: period === 'overdue', requestId }
     });
   } catch (err) {
     if (requestId !== activeDueRequest) return;
@@ -2339,7 +2344,7 @@ function populateDocumentTypeOptions() {
 
 function populateDeadlineFilterOptions() {
   populateDocumentTypeOptions();
-  const headingLabels = { INCOMING: 'Входящие (INCOMING)', OUTGOING: 'Исходящие (OUTGOING)' };
+  const headingLabels = { INCOMING: 'Входящие', OUTGOING: 'Исходящие' };
   setMultiSelectOptions('exWrapHeading', ['INCOMING', 'OUTGOING'], headingLabels);
   setMultiSelectOptions('alertHeadingFilter', ['INCOMING', 'OUTGOING'], headingLabels);
   syncExecutorSharedFilter('exWrapHeading', 'Heading', false);
@@ -3313,7 +3318,7 @@ function populateDropdowns(mode) {
     setMultiSelectOptions('rgWrapResult', results);
   }
   setMultiSelectOptions(`${p}WrapEntity`, Array.from(entities).sort());
-  setMultiSelectOptions(`${p}WrapHeading`, ['INCOMING', 'OUTGOING'], { 'INCOMING': 'Входящие (INCOMING)', 'OUTGOING': 'Исходящие (OUTGOING)' });
+  setMultiSelectOptions(`${p}WrapHeading`, ['INCOMING', 'OUTGOING'], { 'INCOMING': 'Входящие', 'OUTGOING': 'Исходящие' });
   if (mode === 'executors') populateDocumentTypeOptions();
   else {
     const options = deadlineGroupFilterOptions(docTypes, 'type');
@@ -4565,6 +4570,7 @@ function bindWidgetEvents(mode) {
   };
 }
 
+let showLoadPlan;
 const widgetTabs = {
   executors: ['tabExecutors', 'widgetExecutors', 'exHeaderActions'],
   registrars: ['tabRegistrars', 'widgetRegistrars', 'rgHeaderActions'],
@@ -4588,6 +4594,7 @@ function activateWidgetTab(mode) {
     document.getElementById(actionsId).classList.toggle('awaiting-load', !startedWidgets.has(name));
     document.getElementById(actionsId).hidden = !selected;
   }
+  if(typeof showLoadPlan==="function") showLoadPlan(mode);
 }
 
 document.getElementById('widgetStartLoad').onclick = () => {
@@ -4844,6 +4851,7 @@ function initDashboard() {
 
   const params = new URLSearchParams(window.location.search);
   const requestedWidget = params.get('widget');
+  if(typeof initLoadPlan==="function") showLoadPlan=initLoadPlan();
   activateWidgetTab(Object.hasOwn(widgetTabs, requestedWidget) ? requestedWidget : 'executors');
 }
 

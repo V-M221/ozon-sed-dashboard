@@ -34,7 +34,21 @@ const version = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'ut
 const source = read('source.js').replace(/const PANEL_BUILD_VERSION = '[^']+';/, `const PANEL_BUILD_VERSION = '${version}';`);
 if (!source.includes(`const PANEL_BUILD_VERSION = '${version}';`)) throw new Error('Panel version was not stamped');
 const enhancements = ['preview-calendar.js', 'preview-widget-ui.js'].map(name => `\n/* ${name} */\n${read(name)}`).join('\n');
-const script = source + '\n\n// The production UI enhancements are bundled for compatibility with existing updaters.\nif (document.body && typeof document.body.querySelectorAll === "function") {\n' + enhancements + '\n}\n';
+const tpl=read('load-plan.html');
+
+const fieldStyles=read('preview-calendar.css')+'\n'+read('preview-compact-obi.css').split('\n').filter(line=>line.startsWith('.pv-calendar')).join('\n');
+const [layout,app]=tpl.replace('<!--calendar-style-->',fieldStyles).split('<!--code-->');
+// The form is re-rendered inside a shadow root. Keep the shared popup in the page.
+const calendar=read('preview-calendar.js')
+  .replace(/const IDS = .*?;/,"const IDS = ['date'];")
+  .replace('document.getElementById(id)','root.getElementById(id)')
+  .replace('const target = event.target;', 'const target = event.composedPath()[0];')
+  .replace('active.anchor.contains(event.target)','active.anchor.contains(event.composedPath()[0])')
+  .replace("button.addEventListener('click',", "input.addEventListener('click', () => open(input,button,wrapper)); button.addEventListener('click',")
+  .replace(/  if \(document.readyState[\s\S]*?else initialize\(\);/,'  mountCalendar = initialize; dismissCalendar = () => close(false);');
+const code='let mountCalendar, dismissCalendar;\n'+calendar+'\n'+app;
+const plan = 'function initLoadPlan(){\nconst host=document.createElement("div");document.getElementById("widgetStart").before(host);const root=host.attachShadow({mode:"open"});root.innerHTML='+JSON.stringify(layout)+';\n'+code+'\n}\n';
+const script = source + "\n" + plan + '\n\n// The production UI enhancements are bundled for compatibility with existing updaters.\nif (document.body && typeof document.body.querySelectorAll === "function") {\n' + enhancements + '\n}\n';
 fs.writeFileSync(path.join(root, 'sidepanel.html'), html);
 fs.writeFileSync(path.join(root, 'sidepanel.js'), script);
 console.log(`Built self-contained dashboard ${version}`);

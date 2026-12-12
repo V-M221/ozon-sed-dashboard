@@ -1,0 +1,135 @@
+<style>
+:host{display:block;color:var(--o3-text);font:14px/1.45 'Preview Onest',sans-serif;--line:var(--o3-border);--paper:var(--o3-surface);--muted:var(--o3-text-sec);--blue:var(--o3-blue);--pale:var(--o3-blue-light)}
+*{box-sizing:border-box}button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer;min-height:32px;padding:5px 12px;border-radius:8px;white-space:nowrap}button:hover{background:var(--o3-surface-hover)}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}header,.row,nav,.steps,.choices,footer,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{font-size:13px;gap:12px;padding:2px 6px}header b{font-size:15px}nav,.choices{background:var(--o3-bg);border-radius:11px;padding:3px;gap:2px}nav{background:var(--o3-border-light)}nav button[aria-pressed=true],.choices button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 4px #07102622;font-weight:550}nav button{padding-inline:18px}
+.spacer{flex:1}.ghost,input[type=date]{background:var(--paper);border:1px solid var(--line);border-radius:9px}.note,small,.muted{color:var(--muted);font-size:13px}.note{font-size:12px}
+section{max-width:620px;margin:clamp(22px,7vh,80px) auto 18px;background:var(--paper);border:1px solid var(--o3-border-light);border-radius:20px;box-shadow:var(--o3-shadow);padding:24px 28px 20px}
+h1,h2,p{margin:0}h1{font-size:22px;letter-spacing:-.6px;font-weight:600}h2{font-size:15px;font-weight:600}
+.steps{gap:10px;font-size:13px;margin:18px 0 22px;color:var(--muted)}.steps i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--o3-border-light);margin-right:6px}.steps .active{color:var(--blue);font-weight:550}.active i{background:var(--o3-brand);color:white}.steps hr{flex:1;border:0;border-top:1px solid var(--line)}
+.block{margin:20px 0 0}.label{display:block;font-weight:550;margin-bottom:8px}.choices{display:flex;width:100%;font-size:13px}.choices button{flex:1;padding-inline:9px}.choices button[aria-pressed=true]{color:var(--blue)}
+input[type=date]{padding:6px 10px;width:158px;min-height:36px}input[type=checkbox]{width:17px;height:17px;accent-color:var(--o3-brand);margin:0}label.row{cursor:pointer;min-height:34px}.link{color:var(--blue);padding:4px 8px;font-size:13px}.primary,.primary:hover{color:white;background:var(--o3-brand);font-weight:550;padding:8px 18px}.primary:hover{background:var(--o3-brand-hover)}
+footer{border-top:1px solid var(--o3-border-light);padding-top:16px;margin-top:22px}.info{margin-top:8px;font-size:13px;color:var(--muted)}.sub{padding:10px 12px;background:var(--o3-bg);border-radius:10px;font-size:13px}.switch{appearance:none!important;width:34px!important;height:20px!important;background:var(--o3-text-muted);border-radius:20px;padding:3px;cursor:pointer}.switch:checked{background:var(--o3-brand)}.switch:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s}.switch:checked:before{transform:translateX(14px)}
+details{max-width:620px;margin:0 auto 15px;color:var(--muted);padding:0 14px;font-size:13px}summary{cursor:pointer}pre{background:var(--paper);padding:14px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.report{background:var(--paper);border-radius:16px;margin:12px 0;padding:14px;overflow:auto}.report details{max-width:none;margin:12px 0 0;padding:0}.toolbar{margin-bottom:10px}.chip{padding:5px 9px;border-radius:7px;background:var(--o3-bg);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;font-weight:400}th{background:var(--o3-bg);color:var(--muted)}td:first-child,th:first-child{text-align:left}td:first-child{width:36%}td button{min-height:20px;padding:0;color:var(--blue)}.group{background:var(--o3-group-bg);color:var(--blue)}.child td:first-child{padding-left:32px}.total{font-weight:550}.error{color:var(--o3-red)}.loading{height:3px;background:var(--pale);margin:18px 0}.loading div{height:100%;background:var(--blue);animation:load .9s linear forwards}@keyframes load{from{width:0}to{width:100%}}
+@media(max-width:620px){section{padding:17px;margin-top:18px}.choices{flex-wrap:wrap}.choices button{padding:4px 6px}header{gap:6px}nav{order:3;width:100%}nav button{flex:1;padding-inline:6px}.steps{font-size:12px;gap:4px}.steps i{margin-right:3px}.steps hr{min-width:4px}.note{font-size:11px}}
+
+/* Calendar field uses the same compact styles as the dashboard. */
+<!--calendar-style-->
+.pv-calendar-field:has(.inline-due-date){background:var(--paper);border-color:var(--line)}
+.pv-calendar-field:focus-within{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.pv-calendar-field .inline-due-date{outline:none;cursor:pointer}
+.pv-calendar-trigger{min-height:24px}
+.block:has(.switch)+.block:has(.switch){border-top:1px solid var(--o3-border-light);padding-top:15px}.block:has(.switch) .choices{margin-top:5px}</style>
+<div id="screen"></div>
+<!--code-->
+const modes=['Исполнители','Регистраторы','Документы по сроку'],dirs=['Все','Входящие','Исходящие'],periods=['Просроченные','Сегодня','Завтра','На дату'],reqs=['Все','Только в работе','Только закрытые'];
+const $=q=>root.querySelector(q);
+let mode=0, step=1, view='form';
+const day=n=>new Date(Date.now()+10800000+n*86400000).toISOString().slice(0,10);
+const fmt=d=>d.split('-').reverse().join('.');
+const defaults=()=>({date:day(0),dir:0,period:0,queues:true,queueScope:0,requests:true,scope:0});
+const drafts=modes.map(defaults),saved=[];
+function choices(key,list){return '<div class="choices">'+list.map((name,i)=>'<button type="button" data-choice="'+key+'" data-i="'+i+'" aria-pressed="'+(drafts[mode][key]===i)+'">'+name+'</button>').join('')+'</div>'}
+function dateName(d){return mode===2?(d.period===3?'Срок '+fmt(d.date):periods[d.period]):(mode?'Создание ':'Закрытие ')+fmt(d.date)}
+function param(d){return dateName(d)+' · '+(d.dir?dirs[d.dir]:'Все направления')}
+function scope(d){return d.requests?reqs[d.scope].toLowerCase():'не загружать'}
+function loadOption(key,title,choice,options,help,off){
+ const d=drafts[mode];
+ return '<div class="block"><label class="row"><b style="font-weight:550;font-size:15px">'+title+'</b><span class="spacer"></span><input class="switch" type="checkbox" role="switch" data-key="'+key+'" '+(d[key]?'checked':'')+'></label>'+
+ (d[key]?choices(choice,options):'')+'<p class="info">'+(d[key]?help[d[choice]]:off)+'</p></div>';
+}
+function render(){
+ dismissCalendar();
+ const d=drafts[mode],ex=mode===0,dl=mode===2,edit=!!saved[mode];
+
+ document.getElementById('widgetStart').hidden=true;
+ document.getElementById(widgetTabs[keys[mode]][1]).hidden=view!=='report';
+ document.getElementById(widgetTabs[keys[mode]][2]).classList.toggle('awaiting-load',view!=='report');
+ if(view==='report')return report(saved[mode]);
+ panelStyle.textContent='';
+
+ let body='<h1>'+modes[mode]+'</h1>';
+ if(ex)body+='<div class="steps"><span class="active"><i>'+(step===1?'1':'✓')+'</i>Дата и направление</span><hr><span class="'+(step===2?'active':'')+'"><i>2</i>Состав загрузки</span></div>';
+ if(step===1){
+ body+='<div class="block"><label class="label" for="date">'+['Дата закрытия','Дата создания','Срок исполнения'][mode]+'</label>'+(dl?choices('period',periods):'');
+ if(!dl||d.period===3)body+='<div class="row" style="margin-top:7px"><input id="date" class="inline-due-date" type="date" required min="2026-01-01" max="2027-12-31" value="'+d.date+'">'+(dl?'':'<button class="link" type="button" data-day="0">Сегодня</button><button class="link" type="button" data-day="-1">Вчера</button>')+'</div>';
+ body+='</div><div class="block"><div class="label">Направление документов</div>'+choices('dir',dirs)+'<p class="info">'+(!d.dir?'Включая документы без указанного направления.':'Загрузим только '+dirs[d.dir].toLowerCase()+' документы.')+'</p></div>';
+ }else{
+ body+='<div class="sub row">'+(d.dir?dirs[d.dir]+' документы':'Документы всех направлений')+', закрытые '+fmt(d.date)+'<span class="spacer"></span><button class="link" type="button" data-act="back">Изменить</button></div>';
+ body+=loadOption('queues','Документы в текущих очередях','queueScope',['Все','Только в работе','Только на удержании'],
+ ['Добавим документы в работе и на удержании на момент загрузки.','Добавим документы, которые сейчас в работе.','Добавим документы, которые сейчас на удержании.'],'Из документов в отчёт войдут только закрытые за выбранную дату.');
+ body+=loadOption('requests','Внутренние запросы','scope',reqs,
+ ['В работе и на удержании сейчас, а также закрытые за '+fmt(d.date)+'.','Только текущие запросы в работе, без удержания.','Только запросы, закрытые за '+fmt(d.date)+'.'],'В отчёте будут только документы.');
+ }
+ body+='<footer>'+(step===2?'<button type="button" class="ghost" data-act="back">Назад</button>':'<button type="button" class="link" data-act="reset">По умолчанию</button>')+'<span class="spacer"></span>'+(edit?'<button type="button" class="ghost" data-act="cancel">Отмена</button>':'')+'<button type="submit" class="primary">'+(ex&&step===1?'Далее →':'Загрузить данные')+'</button></footer>';
+ $('#screen').innerHTML='<section><form>'+body+'</form></section>';
+ mountCalendar();
+}
+
+const keys=['executors','registrars','deadlines'];
+const panelStyle=document.createElement('style');
+document.head.append(panelStyle);
+const baseStyle='#widgetStart,.filters-grid>.accent-date,.deadline-period,.deadline-tools>.pv-calendar-field{display:none!important}';
+function report(d){
+ const ex=mode===0;
+ let style=baseStyle;
+ if(ex){
+  const flags=[[(d.queues&&d.queueScope!==2),d.requests&&d.scope!==2],[(d.queues&&d.queueScope!==1),d.requests&&d.scope===0],[true,d.requests&&d.scope!==1]];
+  flags.forEach(([docs,requests],i)=>{
+    const col='#exTable tr > :nth-child('+(i+2)+')';
+    if(!docs&&!requests)style+=col+'{display:none!important}';
+    else if(!docs||!requests)style+=col+' .metric-'+(!docs?'document':'request')+'{display:none!important}';
+  });
+  if(!d.requests)style+='#exTable [data-request-themes]{display:none!important}';
+ }
+ if(d.dir)style+='#'+['exWrapHeading','rgWrapHeading','alertHeadingFilter'][mode]+'{display:none!important}';
+ panelStyle.textContent=style;
+ $('#screen').innerHTML='<div class="report" style="padding:8px 12px;margin:6px 0"><div class="row"><h2>'+modes[mode]+'</h2><span class="chip">'+param(d)+'</span>'+(ex?'<span class="chip">Документы: '+['закрытые',(d.queues&&d.queueScope!==2)?'в работе':'',(d.queues&&d.queueScope!==1)?'на удержании':''].filter(Boolean).join(', ')+'</span><span class="chip">Запросы: '+scope(d)+'</span>':'')+'<span class="spacer"></span><button class="link" data-act="edit">Изменить параметры</button></div></div>';
+}
+function load(){
+ const d=saved[mode]={...drafts[mode]};
+
+ const key=keys[mode];
+ const heading=['','INCOMING','OUTGOING'][d.dir];
+ if(heading!==loadOptions[key]?.heading) {
+   resetMultiSelect(['exWrapHeading','rgWrapHeading','alertHeadingFilter'][mode]);
+   if(mode!==1)resetMultiSelect(mode===0?'alertHeadingFilter':'exWrapHeading');
+   if(mode===2)deadlineAggregateSelection=null;
+ }
+ loadOptions[key]={heading,work:d.queues&&d.queueScope!==2,hold:d.queues&&d.queueScope!==1,
+   closedRequests:d.requests&&d.scope!==1,activeRequests:d.requests&&d.scope!==2,heldRequests:d.requests&&d.scope===0};
+
+ if(mode===2){
+   
+   document.getElementById('dueTargetDate').value=d.date;
+ }else document.getElementById(mode?'rgDate':'exDate').value=d.date;
+ startedWidgets.add(keys[mode]);
+ view='report';render();
+ if(mode===2)changeDeadlinePeriod(['overdue','today','tomorrow','custom'][d.period],true);
+ else fetchWidgetData(keys[mode]);
+}
+root.addEventListener('submit',e=>{e.preventDefault();if(!mode&&step===1){step=2;render()}else load()});
+root.addEventListener('input',e=>{if(e.target.id==='date')drafts[mode].date=e.target.value});
+root.addEventListener('change',e=>{let k=e.target.dataset.key;if(k){drafts[mode][k]=e.target.checked;render();$('[data-key='+k+']').focus()}});
+root.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.closest('.pv-calendar-field')||b.type==='submit'&&b.closest('form'))return;
+ const a=b.dataset,d=drafts[mode];
+ if(a.choice){d[a.choice]=Number(a.i);render();$('[data-choice="'+a.choice+'"][data-i="'+a.i+'"]').focus();return}
+ if(a.day!==undefined)d.date=day(Number(a.day));
+ switch(a.act){
+ case 'back':step=1;break;
+ case 'reset':drafts[mode]=defaults();break;
+ case 'edit':view='form';step=1;break;
+ case 'cancel':drafts[mode]={...saved[mode]};view='report';break;
+ }
+ render()
+});
+
+ return key=>{
+   mode=keys.indexOf(key);
+   if(saved[mode])drafts[mode]={...saved[mode]};
+   view=saved[mode]?'report':'form';
+   step=1;
+   render();
+ };

@@ -6,8 +6,8 @@ const vm = require('node:vm');
 
 const injector = readFileSync(path.join(__dirname, '..', 'injector.js'), 'utf8');
 
-async function loadExecutors({ includeQueues, failedSource } = {}) {
-  const sources = [];
+async function loadExecutors({ includeQueues, failedSource, plan } = {}) {
+  const sources = [], filters = [];
   const messages = [];
   const response = (data, status = 200) => ({
     ok: status === 200, status, json: async () => data, text: async () => '',
@@ -19,6 +19,7 @@ async function loadExecutors({ includeQueues, failedSource } = {}) {
       const endpoint = new URL(url);
       if (endpoint.pathname.endsWith('/searchDocuments')) {
         const { filter } = JSON.parse(options.body);
+        filters.push(filter);
         const source = filter.statusIn[0];
         sources.push(source);
         if (source === failedSource) return response({}, 503);
@@ -26,6 +27,7 @@ async function loadExecutors({ includeQueues, failedSource } = {}) {
       }
       if (endpoint.pathname.endsWith('/alertsStatistic.json')) {
         const filter = JSON.parse(endpoint.searchParams.get('filter'));
+        filters.push(filter);
         const scope = filter.closedAtFrom ? 'closed' : 'active';
         const source = scope + (filter.branchIn ? '-branch' : '-type');
         sources.push(source);
@@ -39,7 +41,7 @@ async function loadExecutors({ includeQueues, failedSource } = {}) {
   vm.runInNewContext(injector, { window, URLSearchParams, Headers, console, setTimeout });
   const requestId = 'test-executors';
   window.__OZON_MSG_HANDLER__({ data: { source: 'CRM_BRIDGE', type: 'FETCH_DATE', payload: {
-    requestId, mode: 'executors', dateYMD: '2026-11-20', includeQueues,
+    requestId, mode: 'executors', dateYMD: '2026-11-20', includeQueues, options: plan,
   } } });
   // All HTTP responses above resolve immediately. Drain promise continuations before checking absent calls.
   await new Promise(setImmediate);
@@ -48,7 +50,7 @@ async function loadExecutors({ includeQueues, failedSource } = {}) {
     assert.ok(matches.length <= 1, `Repeated ${type} for one request`);
     return matches[0]?.payload;
   }
-  return { messages, sources: sources.sort(), day: result('LIVE_RESULT'), closed: result('CLOSED_INTERNAL_REQUESTS_RESULT'), queues: result('EXECUTOR_WORKLOAD_RESULT') };
+  return { filters, messages, sources: sources.sort(), day: result('LIVE_RESULT'), closed: result('CLOSED_INTERNAL_REQUESTS_RESULT'), queues: result('EXECUTOR_WORKLOAD_RESULT') };
 }
 
 test('initial executor load publishes one complete queue snapshot and a separate daily result', async () => {
@@ -89,4 +91,21 @@ test('each queue publishes its own docs before the request result even when requ
       assert.ok(Array.isArray(messages[index].payload.docs));
     }
   }
+});
+
+test('load plan limits queues and never sends document heading to alerts', async () => {
+  const {sources,filters} = await loadExecutors({plan:{heading:'INCOMING',work:false,closedRequests:false,heldRequests:false}});
+  assert.deepEqual(sources,['CLOSED','ON_HOLD','active-branch','active-type']);
+  for (const f of filters) {
+    if (f.statusIn) assert.equal(f.heading,'INCOMING');
+    else {
+      assert.ok(!('heading' in f));
+      assert.deepEqual(f.alertStatusIn,['ASSIGNED']);
+    }
+  }
+});
+test('closed documents alone omit heading and all optional HTTP calls', async () => {
+  const {sources,filters} = await loadExecutors({plan:{work:false,hold:false,closedRequests:false,activeRequests:false}});
+  assert.deepEqual(sources,['CLOSED']);
+  assert.ok(!('heading' in filters[0]));
 });

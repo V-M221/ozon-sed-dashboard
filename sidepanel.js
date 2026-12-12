@@ -3,7 +3,8 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.29';
+const loadOptions = {};
+const PANEL_BUILD_VERSION = '3.1.30';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -916,6 +917,10 @@ function renderExecutorSteps() {
     : [requestStep,queueSteps[2]].includes('waiting') ? 'waiting' : 'done';
   const steps = [['Закрытые',dayStep],['На удержании',queueSteps[0]],['В работе',queueSteps[1]],
     ...documentSteps('executors'),['Запросы',requests]];
+  const opts=loadOptions.executors || {};
+  for(const [name,enabled] of [['В работе',opts.work],['На удержании',opts.hold],['Запросы',opts.activeRequests || opts.closedRequests]]) {
+    if(enabled===false) steps.splice(steps.findIndex(([title])=>title===name),1);
+  }
   paintSteps('ex',steps);
   const failed = steps.some(([,state])=>state==='error');
   document.getElementById('exProgressBar').classList.toggle('active', Boolean(running || failed));
@@ -1045,7 +1050,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   if (includeQueues) stopDispatchedLoad('queues', 'STOP_FETCH');
   stopDispatchedLoad(mode, 'STOP_DATE');
   if (mode === 'executors') {
-    closedRequestsLoading = true;
+    closedRequestsLoading = loadOptions.executors?.closedRequests !== false;
     dayStep = 'active';
     requestStep = 'waiting';
     if (includeQueues) queueSteps = ['waiting','waiting','waiting'];
@@ -1103,7 +1108,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
     await sendWidgetCommand(tab.id, {
       target: 'INJECTOR',
       type: 'FETCH_DATE',
-      payload: { dateYMD, mode, requestId, includeDay, includeQueues: loadQueues }
+      payload: { dateYMD, mode, requestId, options: loadOptions[mode], includeDay, includeQueues: loadQueues }
     });
   } catch (e) {
     if (requestId === executorQueues.requestId) finishQueueError(e.message);
@@ -1283,7 +1288,7 @@ async function changeDeadlinePeriod(period, force = false) {
     if (panelAccess !== 'ready' || requestId !== activeDueRequest) return;
     dispatchedLoads.set('deadlines', { tabId: tab.id, requestId });
     await sendWidgetCommand(tab.id, {
-      target: 'INJECTOR', type: 'FETCH_DUE_DATE', payload: { dueDateYMD: date, overdue: period === 'overdue', requestId }
+      target: 'INJECTOR', type: 'FETCH_DUE_DATE', payload: { dueDateYMD: date, options: loadOptions.deadlines, overdue: period === 'overdue', requestId }
     });
   } catch (err) {
     if (requestId !== activeDueRequest) return;
@@ -2339,7 +2344,7 @@ function populateDocumentTypeOptions() {
 
 function populateDeadlineFilterOptions() {
   populateDocumentTypeOptions();
-  const headingLabels = { INCOMING: 'Входящие (INCOMING)', OUTGOING: 'Исходящие (OUTGOING)' };
+  const headingLabels = { INCOMING: 'Входящие', OUTGOING: 'Исходящие' };
   setMultiSelectOptions('exWrapHeading', ['INCOMING', 'OUTGOING'], headingLabels);
   setMultiSelectOptions('alertHeadingFilter', ['INCOMING', 'OUTGOING'], headingLabels);
   syncExecutorSharedFilter('exWrapHeading', 'Heading', false);
@@ -3313,7 +3318,7 @@ function populateDropdowns(mode) {
     setMultiSelectOptions('rgWrapResult', results);
   }
   setMultiSelectOptions(`${p}WrapEntity`, Array.from(entities).sort());
-  setMultiSelectOptions(`${p}WrapHeading`, ['INCOMING', 'OUTGOING'], { 'INCOMING': 'Входящие (INCOMING)', 'OUTGOING': 'Исходящие (OUTGOING)' });
+  setMultiSelectOptions(`${p}WrapHeading`, ['INCOMING', 'OUTGOING'], { 'INCOMING': 'Входящие', 'OUTGOING': 'Исходящие' });
   if (mode === 'executors') populateDocumentTypeOptions();
   else {
     const options = deadlineGroupFilterOptions(docTypes, 'type');
@@ -4565,6 +4570,7 @@ function bindWidgetEvents(mode) {
   };
 }
 
+let showLoadPlan;
 const widgetTabs = {
   executors: ['tabExecutors', 'widgetExecutors', 'exHeaderActions'],
   registrars: ['tabRegistrars', 'widgetRegistrars', 'rgHeaderActions'],
@@ -4588,6 +4594,7 @@ function activateWidgetTab(mode) {
     document.getElementById(actionsId).classList.toggle('awaiting-load', !startedWidgets.has(name));
     document.getElementById(actionsId).hidden = !selected;
   }
+  if(typeof showLoadPlan==="function") showLoadPlan(mode);
 }
 
 document.getElementById('widgetStartLoad').onclick = () => {
@@ -4844,6 +4851,7 @@ function initDashboard() {
 
   const params = new URLSearchParams(window.location.search);
   const requestedWidget = params.get('widget');
+  if(typeof initLoadPlan==="function") showLoadPlan=initLoadPlan();
   activateWidgetTab(Object.hasOwn(widgetTabs, requestedWidget) ? requestedWidget : 'executors');
 }
 
@@ -4875,6 +4883,387 @@ setInterval(() => {
   if (!document.hidden) checkForGithubUpdates();
 }, VERSION_CHECK_INTERVAL / 2);
 checkForGithubUpdates();
+
+function initLoadPlan(){
+const host=document.createElement("div");document.getElementById("widgetStart").before(host);const root=host.attachShadow({mode:"open"});root.innerHTML="<style>\n:host{display:block;color:var(--o3-text);font:14px/1.45 'Preview Onest',sans-serif;--line:var(--o3-border);--paper:var(--o3-surface);--muted:var(--o3-text-sec);--blue:var(--o3-blue);--pale:var(--o3-blue-light)}\n*{box-sizing:border-box}button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer;min-height:32px;padding:5px 12px;border-radius:8px;white-space:nowrap}button:hover{background:var(--o3-surface-hover)}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}header,.row,nav,.steps,.choices,footer,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\nheader{font-size:13px;gap:12px;padding:2px 6px}header b{font-size:15px}nav,.choices{background:var(--o3-bg);border-radius:11px;padding:3px;gap:2px}nav{background:var(--o3-border-light)}nav button[aria-pressed=true],.choices button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 4px #07102622;font-weight:550}nav button{padding-inline:18px}\n.spacer{flex:1}.ghost,input[type=date]{background:var(--paper);border:1px solid var(--line);border-radius:9px}.note,small,.muted{color:var(--muted);font-size:13px}.note{font-size:12px}\nsection{max-width:620px;margin:clamp(22px,7vh,80px) auto 18px;background:var(--paper);border:1px solid var(--o3-border-light);border-radius:20px;box-shadow:var(--o3-shadow);padding:24px 28px 20px}\nh1,h2,p{margin:0}h1{font-size:22px;letter-spacing:-.6px;font-weight:600}h2{font-size:15px;font-weight:600}\n.steps{gap:10px;font-size:13px;margin:18px 0 22px;color:var(--muted)}.steps i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--o3-border-light);margin-right:6px}.steps .active{color:var(--blue);font-weight:550}.active i{background:var(--o3-brand);color:white}.steps hr{flex:1;border:0;border-top:1px solid var(--line)}\n.block{margin:20px 0 0}.label{display:block;font-weight:550;margin-bottom:8px}.choices{display:flex;width:100%;font-size:13px}.choices button{flex:1;padding-inline:9px}.choices button[aria-pressed=true]{color:var(--blue)}\ninput[type=date]{padding:6px 10px;width:158px;min-height:36px}input[type=checkbox]{width:17px;height:17px;accent-color:var(--o3-brand);margin:0}label.row{cursor:pointer;min-height:34px}.link{color:var(--blue);padding:4px 8px;font-size:13px}.primary,.primary:hover{color:white;background:var(--o3-brand);font-weight:550;padding:8px 18px}.primary:hover{background:var(--o3-brand-hover)}\nfooter{border-top:1px solid var(--o3-border-light);padding-top:16px;margin-top:22px}.info{margin-top:8px;font-size:13px;color:var(--muted)}.sub{padding:10px 12px;background:var(--o3-bg);border-radius:10px;font-size:13px}.switch{appearance:none!important;width:34px!important;height:20px!important;background:var(--o3-text-muted);border-radius:20px;padding:3px;cursor:pointer}.switch:checked{background:var(--o3-brand)}.switch:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s}.switch:checked:before{transform:translateX(14px)}\ndetails{max-width:620px;margin:0 auto 15px;color:var(--muted);padding:0 14px;font-size:13px}summary{cursor:pointer}pre{background:var(--paper);padding:14px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}\n.report{background:var(--paper);border-radius:16px;margin:12px 0;padding:14px;overflow:auto}.report details{max-width:none;margin:12px 0 0;padding:0}.toolbar{margin-bottom:10px}.chip{padding:5px 9px;border-radius:7px;background:var(--o3-bg);font-size:13px}\ntable{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;font-weight:400}th{background:var(--o3-bg);color:var(--muted)}td:first-child,th:first-child{text-align:left}td:first-child{width:36%}td button{min-height:20px;padding:0;color:var(--blue)}.group{background:var(--o3-group-bg);color:var(--blue)}.child td:first-child{padding-left:32px}.total{font-weight:550}.error{color:var(--o3-red)}.loading{height:3px;background:var(--pale);margin:18px 0}.loading div{height:100%;background:var(--blue);animation:load .9s linear forwards}@keyframes load{from{width:0}to{width:100%}}\n@media(max-width:620px){section{padding:17px;margin-top:18px}.choices{flex-wrap:wrap}.choices button{padding:4px 6px}header{gap:6px}nav{order:3;width:100%}nav button{flex:1;padding-inline:6px}.steps{font-size:12px;gap:4px}.steps i{margin-right:3px}.steps hr{min-width:4px}.note{font-size:11px}}\n\n/* Calendar field uses the same compact styles as the dashboard. */\n/* Preview-only single-date calendar, adapted from the supplied desktop reference. */\n.pv-calendar-field {\n  display: inline-flex;\n  align-items: center;\n  min-width: 0;\n  max-width: 100%;\n  width: 100%;\n  gap: 6px;\n}\n.pv-calendar-field[hidden] { display: none !important; }\n.pv-calendar-field .o3-date-input {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n.pv-calendar-field input[type=\"date\"]::-webkit-calendar-picker-indicator { display: none; }\n.pv-calendar-field:has(.inline-due-date) {\n  width: auto;\n  min-height: 44px;\n  padding: 0 10px 0 14px;\n  border: 1px solid var(--o3-border);\n  border-radius: 12px;\n  background: var(--o3-surface);\n}\n.pv-calendar-field .inline-due-date {\n  width: 135px;\n  min-width: 0;\n  height: auto;\n  min-height: 0;\n  padding: 0;\n  border: 0;\n  margin: 0;\n  background: transparent;\n  color: var(--o3-text);\n  font: inherit;\n}\n.pv-calendar-trigger {\n  display: inline-flex;\n  flex: 0 0 26px;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 24px;\n  padding: 0;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--o3-text-muted);\n  cursor: pointer;\n}\n.pv-calendar-trigger:hover,\n.pv-calendar-trigger[aria-expanded=\"true\"] { color: var(--o3-blue); background: var(--o3-blue-light); }\n.pv-calendar-trigger:disabled { opacity: .45; cursor: default; }\n.pv-calendar-trigger:focus-visible,\n.pv-calendar :is(button, select):focus-visible { outline: 2px solid var(--o3-brand); outline-offset: 2px; }\n.pv-calendar {\n  position: fixed;\n  z-index: 20000;\n  max-width: calc(100vw - 16px);\n  max-height: calc(100vh - 16px);\n  overflow: auto;\n  padding: 12px;\n  border: 1px solid var(--o3-border-light);\n  border-radius: 8px;\n  background: var(--o3-surface-elevated);\n  box-shadow: var(--o3-dropdown-shadow);\n  color: var(--o3-text);\n  font-family: inherit;\n  font-size: 14px;\n  line-height: 1.25;\n}\n.pv-calendar-navigation { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }\n.pv-calendar-title { color: var(--o3-text-sec); font-size: 12px; font-weight: 500; }\n.pv-calendar .pv-calendar-nav {\n  display: inline-flex; align-items: center; justify-content: center;\n  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px;\n  background: transparent; color: var(--o3-text); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;\n}\n.pv-calendar .pv-calendar-nav:hover { background: var(--o3-surface-hover); }\n.pv-calendar .pv-calendar-nav:disabled { opacity: .35; cursor: not-allowed; }\n.pv-calendar-months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }\n.pv-calendar[data-month-count=\"1\"] .pv-calendar-months { grid-template-columns: minmax(0, 1fr); gap: 0; }\n.pv-calendar-month { min-width: 0; }\n.pv-calendar-selects { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }\n.pv-calendar .pv-calendar-selects select {\n  appearance: none; min-width: 0; width: 100%; height: 44px; margin: 0; padding: 0 34px 0 12px;\n  border: 1px solid var(--o3-border); border-radius: 12px;\n  background-color: var(--o3-surface); color: var(--o3-text);\n  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23758294' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");\n  background-repeat: no-repeat; background-position: right 11px center;\n  font-family: inherit; font-size: 14px; font-weight: 400; cursor: pointer;\n}\nbody[data-theme=\"dark\"] .pv-calendar .pv-calendar-selects select { color-scheme: dark; }\n.pv-calendar .pv-calendar-selects option { background: var(--o3-surface); color: var(--o3-text); }\n.pv-calendar-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; }\n.pv-calendar-weekdays { color: var(--o3-text-sec); font-size: 12px; text-align: center; }\n.pv-calendar-weekdays span { padding: 5px 0; }\n.pv-calendar .pv-calendar-day {\n  display: grid; place-items: center; width: 100%; height: 36px;\n  padding: 0; border: 0; border-radius: 8px;\n  background: transparent; color: var(--o3-text); font: inherit;\n  font-size: 14px; font-weight: 400; cursor: pointer;\n}\n.pv-calendar .pv-calendar-day:hover:not(:disabled) { background: var(--o3-surface-hover); }\n.pv-calendar .pv-calendar-weekend:not(.pv-calendar-outside):not(.pv-calendar-selected) { color: var(--o3-pink); }\n.pv-calendar .pv-calendar-outside { color: var(--o3-text-muted); }\n.pv-calendar .pv-calendar-today { box-shadow: inset 0 0 0 1px var(--o3-blue); }\n.pv-calendar .pv-calendar-selected,\n.pv-calendar .pv-calendar-selected:hover:not(:disabled) { background: var(--o3-brand); color: var(--o3-on-brand); font-weight: 600; }\n.pv-calendar .pv-calendar-day:disabled { opacity: .35; cursor: not-allowed; }\n.pv-calendar-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }\n@media (max-width: 719px) {\n  .pv-calendar-months { grid-template-columns: minmax(0, 1fr); gap: 0; }\n}\n.pv-calendar-field:has(.inline-due-date) { border-color: var(--preview-input-border); }\n.pv-calendar-field .inline-due-date { font-size: 14px; }\n\n.pv-calendar-field { gap: 2px; }\n.pv-calendar-field .o3-date-input, .pv-calendar-field .inline-due-date { font-size: 13px; }\n.pv-calendar-trigger { flex-basis: 22px; width: 22px; height: 24px; }\n.pv-calendar-field:has(.inline-due-date) { height: 32px; min-height: 32px; padding: 0 8px 0 10px; border-radius: 10px; }\n.pv-calendar-field .inline-due-date { width: 120px; }\n.pv-calendar .pv-calendar-selects select {\n.pv-calendar-field:has(.inline-due-date){background:var(--paper);border-color:var(--line)}\n.pv-calendar-field:focus-within{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}\n.pv-calendar-field .inline-due-date{outline:none;cursor:pointer}\n.pv-calendar-trigger{min-height:24px}\n.block:has(.switch)+.block:has(.switch){border-top:1px solid var(--o3-border-light);padding-top:15px}.block:has(.switch) .choices{margin-top:5px}</style>\n<div id=\"screen\"></div>\n";
+let mountCalendar, dismissCalendar;
+/* Preview-only calendar for the dashboard's single-date fields. */
+(function () {
+  'use strict';
+
+  const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const IDS = ['date'];
+  const DAY_MS = 86400000;
+  const moscowDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' });
+  const fullDate = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  let active = null;
+
+  function utcDate(year, month, day) {
+    const date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(year, month, day);
+    return date;
+  }
+  function toYmd(date) {
+    const year = String(date.getUTCFullYear()).padStart(4, '0');
+    return `${year}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+  }
+  function parseYmd(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return null;
+    const [year, month, day] = value.split('-').map(Number);
+    if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const date = utcDate(year, month - 1, day);
+    return toYmd(date) === value ? date : null;
+  }
+  function addMonths(year, month, offset) {
+    const date = utcDate(year, month + offset, 1);
+    return { year: date.getUTCFullYear(), month: date.getUTCMonth() };
+  }
+  function dateEnabled(input, value) {
+    return !!parseYmd(value) && (!input.min || value >= input.min) && (!input.max || value <= input.max);
+  }
+  function focusDateForMonth(input, year, month, day) {
+    const last = utcDate(year, month + 1, 0).getUTCDate();
+    let value = toYmd(utcDate(year, month, Math.min(Math.max(day || 1, 1), last)));
+    const first = toYmd(utcDate(year, month, 1)), end = toYmd(utcDate(year, month, last));
+    if (parseYmd(input.min) && value < input.min && input.min <= end) value = input.min;
+    if (parseYmd(input.max) && value > input.max && input.max >= first) value = input.max;
+    return value;
+  }
+  function displayDate(value) {
+    const date = parseYmd(value);
+    return date ? fullDate.format(date) : value;
+  }
+  function queryDay(value) {
+    if (!active) return null;
+    return active.popup.querySelector(`[data-calendar-day="${value}"]:not(.pv-calendar-outside)`) || active.popup.querySelector(`[data-calendar-day="${value}"]`);
+  }
+  function calendarMonthMarkup(year, month, offset) {
+    const first = utcDate(year, month, 1);
+    const mondayOffset = (first.getUTCDay() + 6) % 7;
+    const gridStart = utcDate(year, month, 1 - mondayOffset);
+    const selected = active.input.value;
+    const today = moscowDate.format(new Date());
+    const minYear = Math.max(1, Math.min(year - 100, Number((active.input.min || '').slice(0, 4)) || year));
+    const maxYear = Math.min(9999, Math.max(year + 100, Number((active.input.max || '').slice(0, 4)) || year));
+    let rows = '';
+    for (let week = 0; week < 6; week++) {
+      let days = '';
+      for (let day = 0; day < 7; day++) {
+        const date = new Date(gridStart.getTime() + (week * 7 + day) * DAY_MS);
+        if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) { days += '<span role="gridcell" aria-disabled="true"></span>'; continue; }
+        const value = toYmd(date), outside = date.getUTCMonth() !== month;
+        const classes = ['pv-calendar-day', outside ? 'pv-calendar-outside' : '', day >= 5 ? 'pv-calendar-weekend' : '', value === today ? 'pv-calendar-today' : '', value === selected && !outside ? 'pv-calendar-selected' : ''].filter(Boolean).join(' ');
+        days += `<button type="button" role="gridcell" class="${classes}" data-calendar-day="${value}" aria-label="${displayDate(value)}" aria-selected="${value === selected && !outside}"${value === today ? ' aria-current="date"' : ''} tabindex="${value === active.focusDate && !outside ? '0' : '-1'}"${dateEnabled(active.input, value) ? '' : ' disabled'}>${date.getUTCDate()}</button>`;
+      }
+      rows += `<div class="pv-calendar-row" role="row">${days}</div>`;
+    }
+    const months = MONTHS.map((name, index) => `<option value="${index}"${index === month ? ' selected' : ''}>${name}</option>`).join('');
+    let years = '';
+    for (let value = minYear; value <= maxYear; value++) years += `<option value="${value}"${value === year ? ' selected' : ''}>${value}</option>`;
+    return `<section class="pv-calendar-month" data-month-offset="${offset}" aria-label="${MONTHS[month]} ${year}"><div class="pv-calendar-selects"><label class="pv-calendar-visually-hidden" for="pv-month-${offset}">Месяц</label><select id="pv-month-${offset}" data-calendar-month aria-label="Месяц ${offset + 1}">${months}</select><label class="pv-calendar-visually-hidden" for="pv-year-${offset}">Год</label><select id="pv-year-${offset}" data-calendar-year aria-label="Год ${offset + 1}">${years}</select></div><div role="grid" aria-label="${MONTHS[month]} ${year}"><div class="pv-calendar-row pv-calendar-weekdays" role="row">${WEEKDAYS.map(day => `<span role="columnheader">${day}</span>`).join('')}</div>${rows}</div></section>`;
+  }
+  function positionPopup() {
+    if (!active) return;
+    const rect = active.anchor.getBoundingClientRect(), popup = active.popup;
+    const width = Math.min(window.innerWidth - 16, active.monthCount === 2 ? 568 : 292);
+    popup.style.width = `${Math.max(0, width)}px`;
+    const popupRect = popup.getBoundingClientRect();
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - popupRect.width - 8));
+    const below = window.innerHeight - rect.bottom, above = rect.top;
+    const top = below >= popupRect.height + 8 || below >= above
+      ? Math.min(rect.bottom + 8, Math.max(8, window.innerHeight - popupRect.height - 8))
+      : Math.max(8, rect.top - popupRect.height - 8);
+    popup.style.left = `${left}px`;
+    popup.style.top = `${top}px`;
+  }
+  function render(focusDay = false) {
+    if (!active) return;
+    const second = addMonths(active.year, active.month, 1);
+    const count = window.innerWidth >= 720 && second.year <= 9999 ? 2 : 1;
+    active.monthCount = count;
+    active.popup.dataset.monthCount = String(count);
+    const firstMonth = active.year === 1 && active.month === 0;
+    const lastMonth = active.year === 9999 && active.month === 11;
+    active.popup.innerHTML = `<div class="pv-calendar-navigation"><button type="button" class="pv-calendar-nav" data-calendar-prev aria-label="Предыдущий месяц"${firstMonth ? ' disabled' : ''}>‹</button><span class="pv-calendar-title">Выберите дату</span><button type="button" class="pv-calendar-nav" data-calendar-next aria-label="Следующий месяц"${lastMonth ? ' disabled' : ''}>›</button></div><div class="pv-calendar-months">${calendarMonthMarkup(active.year, active.month, 0)}${count === 2 ? calendarMonthMarkup(second.year, second.month, 1) : ''}</div>`;
+    positionPopup();
+    if (focusDay) {
+      const day = queryDay(active.focusDate);
+      const fallback = active.popup.querySelector('[data-calendar-prev]:not(:disabled)') || active.popup.querySelector('[data-calendar-next]:not(:disabled)') || active.popup.querySelector('[data-calendar-month]');
+      (day && !day.disabled ? day : fallback)?.focus();
+    }
+  }
+  function close(restoreFocus = false) {
+    if (!active) return;
+    const { button, popup, input } = active;
+    button.setAttribute('aria-expanded', 'false');
+    popup.remove();
+    active = null;
+    if (restoreFocus && button.isConnected && !input.hidden && !input.disabled) button.focus();
+  }
+  function open(input, button, anchor) {
+    if (active && active.input === input) { close(true); return; }
+    close(false);
+    if (input.disabled || input.hidden) return;
+    let current = parseYmd(input.value) || parseYmd(moscowDate.format(new Date()));
+    if (input.min && toYmd(current) < input.min && parseYmd(input.min)) current = parseYmd(input.min);
+    if (input.max && toYmd(current) > input.max && parseYmd(input.max)) current = parseYmd(input.max);
+    const popup = document.createElement('div');
+    popup.className = 'pv-calendar';
+    popup.id = 'pv-calendar-popup';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', button.getAttribute('aria-label') || 'Выбор даты');
+    document.body.appendChild(popup);
+    active = { input, button, anchor, popup, year: current.getUTCFullYear(), month: current.getUTCMonth(), focusDate: toYmd(current), monthCount: 1 };
+    button.setAttribute('aria-expanded', 'true');
+    render();
+    const day = queryDay(active.focusDate);
+    const fallback = popup.querySelector('[data-calendar-prev]:not(:disabled)') || popup.querySelector('[data-calendar-next]:not(:disabled)') || popup.querySelector('[data-calendar-month]');
+    (day && !day.disabled ? day : fallback)?.focus();
+  }
+  function changeMonth(offset) {
+    const next = addMonths(active.year, active.month, offset);
+    if (next.year < 1 || next.year > 9999) return;
+    active.year = next.year; active.month = next.month;
+    const day = parseYmd(active.focusDate)?.getUTCDate() || 1;
+    const last = utcDate(next.year, next.month + 1, 0).getUTCDate();
+    active.focusDate = focusDateForMonth(active.input, next.year, next.month, Math.min(day, last));
+    render();
+    const nav = active.popup.querySelector(offset < 0 ? '[data-calendar-prev]' : '[data-calendar-next]');
+    const other = active.popup.querySelector(offset < 0 ? '[data-calendar-next]' : '[data-calendar-prev]');
+    const dayButton = queryDay(active.focusDate);
+    (nav && !nav.disabled ? nav : other && !other.disabled ? other : dayButton && !dayButton.disabled ? dayButton : active.popup.querySelector('[data-calendar-month]'))?.focus();
+  }
+  function setFocusDate(date) {
+    if (!active || date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) return;
+    const value = toYmd(date);
+    if (!dateEnabled(active.input, value)) return;
+    const visible = [addMonths(active.year, active.month, 0), ...(active.monthCount === 2 ? [addMonths(active.year, active.month, 1)] : [])];
+    if (!visible.some(month => month.year === date.getUTCFullYear() && month.month === date.getUTCMonth())) {
+      active.year = date.getUTCFullYear(); active.month = date.getUTCMonth();
+    }
+    active.focusDate = value; render(true);
+  }
+  function choose(value) {
+    if (!active || !dateEnabled(active.input, value)) return;
+    const input = active.input, changed = input.value !== value;
+    close(true);
+    if (changed) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  function initialize() {
+    for (const id of IDS) {
+      const input = root.getElementById(id);
+      if (!input || input.dataset.previewCalendar === 'ready') continue;
+      input.dataset.previewCalendar = 'ready';
+      const wrapper = document.createElement('span');
+      wrapper.className = 'pv-calendar-field';
+      input.before(wrapper); wrapper.appendChild(input);
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'pv-calendar-trigger';
+      const label = input.getAttribute('aria-label') || (input.labels && input.labels[0]?.textContent.trim()) || 'Дата';
+      button.setAttribute('aria-label', `Открыть календарь: ${label}`);
+      button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', 'pv-calendar-popup'); button.setAttribute('aria-expanded', 'false');
+      button.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3.5v4M16.5 3.5v4M4 10h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+      wrapper.appendChild(button);
+      function syncState() { wrapper.hidden = input.hidden; button.disabled = input.disabled; if (active && active.input === input && (input.hidden || input.disabled)) close(false); }
+      syncState();
+      new MutationObserver(syncState).observe(input, { attributes: true, attributeFilter: ['hidden', 'disabled'] });
+      const widget = input.closest('[id^="widget"]');
+      if (widget) new MutationObserver(() => {
+        if (active && active.input === input && (widget.hidden || widget.getAttribute('aria-hidden') === 'true' || widget.style.display === 'none')) close(false);
+      }).observe(widget, { attributes: true, attributeFilter: ['hidden', 'style', 'aria-hidden'] });
+      input.addEventListener('click', () => open(input,button,wrapper)); button.addEventListener('click', () => open(input, button, wrapper));
+      input.addEventListener('keydown', event => { if ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4') { event.preventDefault(); open(input, button, wrapper); } });
+      input.addEventListener('change', () => { if (!active || active.input !== input) return; const date = parseYmd(input.value); if (date) { active.year = date.getUTCFullYear(); active.month = date.getUTCMonth(); active.focusDate = toYmd(date); render(); } });
+    }
+  }
+  document.addEventListener('click', event => {
+    if (!active) return;
+    const target = event.composedPath()[0];
+    if (!active.popup.contains(target)) { if (!active.anchor.contains(target)) close(false); return; }
+    const day = target.closest('[data-calendar-day]');
+    if (day && !day.disabled) { choose(day.dataset.calendarDay); return; }
+    if (target.closest('[data-calendar-prev]')) changeMonth(-1);
+    else if (target.closest('[data-calendar-next]')) changeMonth(1);
+  });
+  document.addEventListener('change', event => {
+    if (!active || !active.popup.contains(event.target)) return;
+    const section = event.target.closest('[data-month-offset]');
+    if (!section || !event.target.matches('[data-calendar-month], [data-calendar-year]')) return;
+    const year = Number(section.querySelector('[data-calendar-year]').value), month = Number(section.querySelector('[data-calendar-month]').value);
+    let next = addMonths(year, month, -Number(section.dataset.monthOffset));
+    if (next.year < 1) next = { year, month };
+    active.year = next.year; active.month = next.month;
+    active.focusDate = focusDateForMonth(active.input, year, month, 1);
+    const isMonth = event.target.matches('[data-calendar-month]'), offset = section.dataset.monthOffset;
+    render();
+    active.popup.querySelector(`[data-month-offset="${offset}"] ${isMonth ? '[data-calendar-month]' : '[data-calendar-year]'}`)?.focus();
+  });
+  document.addEventListener('keydown', event => {
+    if (!active) return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return; }
+    const day = event.target.closest('[data-calendar-day]');
+    if (!day || !active.popup.contains(day)) return;
+    const date = parseYmd(day.dataset.calendarDay);
+    if (!date) return;
+    const deltas = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -((date.getUTCDay() + 6) % 7), End: 6 - ((date.getUTCDay() + 6) % 7) };
+    if (Object.hasOwn(deltas, event.key)) { event.preventDefault(); setFocusDate(new Date(date.getTime() + deltas[event.key] * DAY_MS)); }
+    else if (event.key === 'PageUp' || event.key === 'PageDown') {
+      event.preventDefault();
+      const next = addMonths(date.getUTCFullYear(), date.getUTCMonth(), (event.key === 'PageUp' ? -1 : 1) * (event.shiftKey ? 12 : 1));
+      if (next.year < 1 || next.year > 9999) return;
+      const last = utcDate(next.year, next.month + 1, 0).getUTCDate();
+      setFocusDate(utcDate(next.year, next.month, Math.min(date.getUTCDate(), last)));
+    }
+  });
+  document.addEventListener('focusin', event => { if (active && !active.popup.contains(event.target) && !active.anchor.contains(event.composedPath()[0])) close(false); });
+  window.addEventListener('resize', () => {
+    if (!active) return;
+    const focused = document.activeElement, inPopup = active.popup.contains(focused);
+    const day = inPopup && focused.closest('[data-calendar-day]');
+    const month = inPopup && focused.closest('[data-month-offset]');
+    const selector = !inPopup ? '' : day ? '' : focused.matches('[data-calendar-prev]') ? '[data-calendar-prev]' : focused.matches('[data-calendar-next]') ? '[data-calendar-next]' : month && focused.matches('[data-calendar-month]') ? '[data-calendar-month]' : month && focused.matches('[data-calendar-year]') ? '[data-calendar-year]' : '';
+    if (day && window.innerWidth < 720) { const date = parseYmd(day.dataset.calendarDay); if (date) { active.year = date.getUTCFullYear(); active.month = date.getUTCMonth(); active.focusDate = toYmd(date); } }
+    else if (month && window.innerWidth < 720 && Number(month.dataset.monthOffset) === 1) {
+      const year = Number(month.querySelector('[data-calendar-year]').value), value = Number(month.querySelector('[data-calendar-month]').value);
+      if (year >= 1 && year <= 9999 && value >= 0 && value <= 11) {
+        const previous = parseYmd(active.focusDate);
+        active.year = year; active.month = value;
+        active.focusDate = focusDateForMonth(active.input, year, value, previous && previous.getUTCFullYear() === year && previous.getUTCMonth() === value ? previous.getUTCDate() : 1);
+      }
+    }
+    if (window.innerWidth < 720) {
+      const current = parseYmd(active.focusDate);
+      if (!current || current.getUTCFullYear() !== active.year || current.getUTCMonth() !== active.month) {
+        active.focusDate = focusDateForMonth(active.input, active.year, active.month, 1);
+      }
+    }
+    const offset = month && window.innerWidth >= 720 ? month.dataset.monthOffset : '0';
+    render(!!day);
+    if (selector) (active.popup.querySelector(month ? `[data-month-offset="${offset}"] ${selector}` : selector) || active.popup.querySelector('[data-calendar-prev]'))?.focus();
+  });
+  window.addEventListener('scroll', positionPopup, true);
+  mountCalendar = initialize; dismissCalendar = () => close(false);
+}());
+
+
+const modes=['Исполнители','Регистраторы','Документы по сроку'],dirs=['Все','Входящие','Исходящие'],periods=['Просроченные','Сегодня','Завтра','На дату'],reqs=['Все','Только в работе','Только закрытые'];
+const $=q=>root.querySelector(q);
+let mode=0, step=1, view='form';
+const day=n=>new Date(Date.now()+10800000+n*86400000).toISOString().slice(0,10);
+const fmt=d=>d.split('-').reverse().join('.');
+const defaults=()=>({date:day(0),dir:0,period:0,queues:true,queueScope:0,requests:true,scope:0});
+const drafts=modes.map(defaults),saved=[];
+function choices(key,list){return '<div class="choices">'+list.map((name,i)=>'<button type="button" data-choice="'+key+'" data-i="'+i+'" aria-pressed="'+(drafts[mode][key]===i)+'">'+name+'</button>').join('')+'</div>'}
+function dateName(d){return mode===2?(d.period===3?'Срок '+fmt(d.date):periods[d.period]):(mode?'Создание ':'Закрытие ')+fmt(d.date)}
+function param(d){return dateName(d)+' · '+(d.dir?dirs[d.dir]:'Все направления')}
+function scope(d){return d.requests?reqs[d.scope].toLowerCase():'не загружать'}
+function loadOption(key,title,choice,options,help,off){
+ const d=drafts[mode];
+ return '<div class="block"><label class="row"><b style="font-weight:550;font-size:15px">'+title+'</b><span class="spacer"></span><input class="switch" type="checkbox" role="switch" data-key="'+key+'" '+(d[key]?'checked':'')+'></label>'+
+ (d[key]?choices(choice,options):'')+'<p class="info">'+(d[key]?help[d[choice]]:off)+'</p></div>';
+}
+function render(){
+ dismissCalendar();
+ const d=drafts[mode],ex=mode===0,dl=mode===2,edit=!!saved[mode];
+
+ document.getElementById('widgetStart').hidden=true;
+ document.getElementById(widgetTabs[keys[mode]][1]).hidden=view!=='report';
+ document.getElementById(widgetTabs[keys[mode]][2]).classList.toggle('awaiting-load',view!=='report');
+ if(view==='report')return report(saved[mode]);
+ panelStyle.textContent='';
+
+ let body='<h1>'+modes[mode]+'</h1>';
+ if(ex)body+='<div class="steps"><span class="active"><i>'+(step===1?'1':'✓')+'</i>Дата и направление</span><hr><span class="'+(step===2?'active':'')+'"><i>2</i>Состав загрузки</span></div>';
+ if(step===1){
+ body+='<div class="block"><label class="label" for="date">'+['Дата закрытия','Дата создания','Срок исполнения'][mode]+'</label>'+(dl?choices('period',periods):'');
+ if(!dl||d.period===3)body+='<div class="row" style="margin-top:7px"><input id="date" class="inline-due-date" type="date" required min="2026-01-01" max="2027-12-31" value="'+d.date+'">'+(dl?'':'<button class="link" type="button" data-day="0">Сегодня</button><button class="link" type="button" data-day="-1">Вчера</button>')+'</div>';
+ body+='</div><div class="block"><div class="label">Направление документов</div>'+choices('dir',dirs)+'<p class="info">'+(!d.dir?'Включая документы без указанного направления.':'Загрузим только '+dirs[d.dir].toLowerCase()+' документы.')+'</p></div>';
+ }else{
+ body+='<div class="sub row">'+(d.dir?dirs[d.dir]+' документы':'Документы всех направлений')+', закрытые '+fmt(d.date)+'<span class="spacer"></span><button class="link" type="button" data-act="back">Изменить</button></div>';
+ body+=loadOption('queues','Документы в текущих очередях','queueScope',['Все','Только в работе','Только на удержании'],
+ ['Добавим документы в работе и на удержании на момент загрузки.','Добавим документы, которые сейчас в работе.','Добавим документы, которые сейчас на удержании.'],'Из документов в отчёт войдут только закрытые за выбранную дату.');
+ body+=loadOption('requests','Внутренние запросы','scope',reqs,
+ ['В работе и на удержании сейчас, а также закрытые за '+fmt(d.date)+'.','Только текущие запросы в работе, без удержания.','Только запросы, закрытые за '+fmt(d.date)+'.'],'В отчёте будут только документы.');
+ }
+ body+='<footer>'+(step===2?'<button type="button" class="ghost" data-act="back">Назад</button>':'<button type="button" class="link" data-act="reset">По умолчанию</button>')+'<span class="spacer"></span>'+(edit?'<button type="button" class="ghost" data-act="cancel">Отмена</button>':'')+'<button type="submit" class="primary">'+(ex&&step===1?'Далее →':'Загрузить данные')+'</button></footer>';
+ $('#screen').innerHTML='<section><form>'+body+'</form></section>';
+ mountCalendar();
+}
+
+const keys=['executors','registrars','deadlines'];
+const panelStyle=document.createElement('style');
+document.head.append(panelStyle);
+const baseStyle='#widgetStart,.filters-grid>.accent-date,.deadline-period,.deadline-tools>.pv-calendar-field{display:none!important}';
+function report(d){
+ const ex=mode===0;
+ let style=baseStyle;
+ if(ex){
+  const flags=[[(d.queues&&d.queueScope!==2),d.requests&&d.scope!==2],[(d.queues&&d.queueScope!==1),d.requests&&d.scope===0],[true,d.requests&&d.scope!==1]];
+  flags.forEach(([docs,requests],i)=>{
+    const col='#exTable tr > :nth-child('+(i+2)+')';
+    if(!docs&&!requests)style+=col+'{display:none!important}';
+    else if(!docs||!requests)style+=col+' .metric-'+(!docs?'document':'request')+'{display:none!important}';
+  });
+  if(!d.requests)style+='#exTable [data-request-themes]{display:none!important}';
+ }
+ if(d.dir)style+='#'+['exWrapHeading','rgWrapHeading','alertHeadingFilter'][mode]+'{display:none!important}';
+ panelStyle.textContent=style;
+ $('#screen').innerHTML='<div class="report" style="padding:8px 12px;margin:6px 0"><div class="row"><h2>'+modes[mode]+'</h2><span class="chip">'+param(d)+'</span>'+(ex?'<span class="chip">Документы: '+['закрытые',(d.queues&&d.queueScope!==2)?'в работе':'',(d.queues&&d.queueScope!==1)?'на удержании':''].filter(Boolean).join(', ')+'</span><span class="chip">Запросы: '+scope(d)+'</span>':'')+'<span class="spacer"></span><button class="link" data-act="edit">Изменить параметры</button></div></div>';
+}
+function load(){
+ const d=saved[mode]={...drafts[mode]};
+
+ const key=keys[mode];
+ const heading=['','INCOMING','OUTGOING'][d.dir];
+ if(heading!==loadOptions[key]?.heading) {
+   resetMultiSelect(['exWrapHeading','rgWrapHeading','alertHeadingFilter'][mode]);
+   if(mode!==1)resetMultiSelect(mode===0?'alertHeadingFilter':'exWrapHeading');
+   if(mode===2)deadlineAggregateSelection=null;
+ }
+ loadOptions[key]={heading,work:d.queues&&d.queueScope!==2,hold:d.queues&&d.queueScope!==1,
+   closedRequests:d.requests&&d.scope!==1,activeRequests:d.requests&&d.scope!==2,heldRequests:d.requests&&d.scope===0};
+
+ if(mode===2){
+   
+   document.getElementById('dueTargetDate').value=d.date;
+ }else document.getElementById(mode?'rgDate':'exDate').value=d.date;
+ startedWidgets.add(keys[mode]);
+ view='report';render();
+ if(mode===2)changeDeadlinePeriod(['overdue','today','tomorrow','custom'][d.period],true);
+ else fetchWidgetData(keys[mode]);
+}
+root.addEventListener('submit',e=>{e.preventDefault();if(!mode&&step===1){step=2;render()}else load()});
+root.addEventListener('input',e=>{if(e.target.id==='date')drafts[mode].date=e.target.value});
+root.addEventListener('change',e=>{let k=e.target.dataset.key;if(k){drafts[mode][k]=e.target.checked;render();$('[data-key='+k+']').focus()}});
+root.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.closest('.pv-calendar-field')||b.type==='submit'&&b.closest('form'))return;
+ const a=b.dataset,d=drafts[mode];
+ if(a.choice){d[a.choice]=Number(a.i);render();$('[data-choice="'+a.choice+'"][data-i="'+a.i+'"]').focus();return}
+ if(a.day!==undefined)d.date=day(Number(a.day));
+ switch(a.act){
+ case 'back':step=1;break;
+ case 'reset':drafts[mode]=defaults();break;
+ case 'edit':view='form';step=1;break;
+ case 'cancel':drafts[mode]={...saved[mode]};view='report';break;
+ }
+ render()
+});
+
+ return key=>{
+   mode=keys.indexOf(key);
+   if(saved[mode])drafts[mode]={...saved[mode]};
+   view=saved[mode]?'report':'form';
+   step=1;
+   render();
+ };
+
+}
 
 
 // The production UI enhancements are bundled for compatibility with existing updaters.

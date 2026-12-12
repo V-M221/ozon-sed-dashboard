@@ -116,10 +116,20 @@
     const table = document.getElementById(prefix + 'Table');
     const settings = document.getElementById(prefix + 'TableSettings');
     if (!toggle || !table || !settings) continue;
-    function syncStatus() { const show = readStatusSettings()[mode] === true; toggle.checked = show; table.dataset.statusVisible = String(show); }
+    function applyStatusVisibility(show) {
+      const wasVisible = table.dataset.statusVisible === 'true';
+      table.dataset.statusVisible = String(show);
+      if (wasVisible === show) return;
+      if (show) requestOperatorStatuses(mode);
+      else activeOperatorStatusRequestIds[mode] = null;
+    }
+    function syncStatus() {
+      toggle.checked = readStatusSettings()[mode] === true;
+      applyStatusVisibility(toggle.checked);
+    }
     toggle.addEventListener('change', event => {
       if (settings.tagName === 'DIALOG' && event.isTrusted) return;
-      table.dataset.statusVisible = String(toggle.checked);
+      applyStatusVisibility(toggle.checked);
       try { const data = readStatusSettings(); data[mode] = toggle.checked; localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch {}
     });
     if (settings.tagName !== 'DIALOG') settings.addEventListener('keydown', event => { if (event.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary')?.focus(); event.stopPropagation(); } });

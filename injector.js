@@ -352,21 +352,34 @@
     if (unavailable) sendLog('warn', 'Не удалось загрузить результат для ' + unavailable + ' док. в этой пачке.');
   }
 
-  async function enrichSingleDocument(doc, checkActive) {
-    const t = doc.ticket || {};
-    const operatorUpn = t.operator && t.operator.upn;
-    const operatorDirectId = t.operator && t.operator.id;
-    const creatorUpn = t.creator;
-
-    const [ticket, operatorInfo, creatorInfo] = await Promise.all([
-      getTicketDetails(t.id),
-      getOperatorDetails(operatorUpn, operatorDirectId, checkActive),
-      getOperatorDetails(creatorUpn, null, checkActive)
-    ]);
-
-    doc.ticketMarks = ticket?.marks || [];
-    doc.operatorInfo = operatorInfo;
-    doc.creatorInfo = creatorInfo;
+  // Document pages arrive sequentially. Within a batch the lookups run in parallel.
+  async function enrichPage(docs, checkActive, progress) {
+    const report = (stage, count) => {
+      checkActive();
+      window.postMessage({ source: 'CRM_INJECTOR', type: 'DOCUMENT_PROGRESS',
+        payload: { ...progress, stage, count, total: docs.length } }, '*');
+    };
+    report('page', 0);
+    for (let i = 0; i < docs.length; i += CONCURRENCY_LIMIT) {
+      checkActive();
+      const chunk = docs.slice(i, i + CONCURRENCY_LIMIT);
+      const track = (stage, task) => task.then(() => report(stage, i + chunk.length));
+      const tasks = [
+        track('marks', Promise.all(chunk.map(async doc => {
+          const ticket = await getTicketDetails(doc.ticket?.id);
+          doc.ticketMarks = ticket?.marks || [];
+        }))),
+        track('people', Promise.all(chunk.map(async doc => {
+          const t = doc.ticket || {};
+          [doc.operatorInfo, doc.creatorInfo] = await Promise.all([
+            getOperatorDetails(t.operator?.upn, t.operator?.id, checkActive),
+            getOperatorDetails(t.creator, null, checkActive)
+          ]);
+        })))
+      ];
+      if (progress.mode === 'registrars') tasks.push(track('results', enrichRegistrarResults(chunk, checkActive)));
+      await Promise.all(tasks);
+    }
   }
 
   async function fetchOperatorStatuses(operatorIds, mode, requestId) {
@@ -382,7 +395,7 @@
     }, '*');
   }
 
-  async function fetchAllByFilter(filterObj, checkActive, requireComplete = false, onIncomplete = null) {
+  async function fetchAllByFilter(filterObj, checkActive, requireComplete = false, onIncomplete = null, progress) {
     logRequestFilter('Запрос searchDocuments', filterObj);
     let cursor = null;
     let allDocs = [];
@@ -411,11 +424,7 @@
         seenDocumentIds.add(key);
         return true;
       }) : extracted.items;
-      for (let i = 0; i < pageDocs.length; i += CONCURRENCY_LIMIT) {
-        checkActive();
-        const chunk = pageDocs.slice(i, i + CONCURRENCY_LIMIT);
-        await Promise.all(chunk.map(doc => enrichSingleDocument(doc, checkActive)));
-      }
+      await enrichPage(pageDocs, checkActive, { ...progress, page: page + 1 });
       checkActive();
       allDocs.push(...pageDocs);
 
@@ -741,7 +750,7 @@
 
       sendLog('info', overdue ? 'Загрузка просроченных документов' : `Запрос документов со сроком истечения ${targetDueYMD}...`);
       let incomplete = false;
-      const dueTodayDocs = await fetchAllByFilter(dueDateFilter, checkActive, true, () => { incomplete = true; });
+      const dueTodayDocs = await fetchAllByFilter(dueDateFilter, checkActive, true, () => { incomplete = true; }, {mode:'deadlines',requestId});
       checkActive();
       sendLog('success', `Загружены документы со сроком ${targetDueYMD}: ${dueTodayDocs.length} шт.`);
 
@@ -774,19 +783,17 @@
 
     const checkActive = () => requireActive(activeLoads, requestId);
     const documents = await Promise.allSettled(['ASSIGNED', 'ON_HOLD'].map(async status => {
-      let state = 'error';
+      let docs;
       try {
-        const docs = await
-      fetchAllByFilter({
-        statusIn: [status],
-        documentCreatedFrom: '2026-01-01T00:00:00+03:00',
-        documentCreatedTo: '2027-12-31T23:59:59+03:00'
-      }, checkActive, true);
-        state = 'done';
+        docs = await fetchAllByFilter({
+          statusIn: [status],
+          documentCreatedFrom: '2026-01-01T00:00:00+03:00',
+          documentCreatedTo: '2027-12-31T23:59:59+03:00'
+        }, checkActive, true, null, {mode:'executors',requestId,status});
         return docs;
       } finally {
         if (activeLoads.has(requestId)) window.postMessage({
-          source: 'CRM_INJECTOR', type: 'EXECUTOR_SECTION_PROGRESS', payload: { requestId, status, state }
+          source: 'CRM_INJECTOR', type: 'EXECUTOR_SECTION_PROGRESS', payload: { requestId, status, state: docs ? 'done' : 'error', docs, fetchedAtIso: new Date().toISOString() }
         }, '*');
       }
     }));
@@ -933,18 +940,11 @@
           type: 'LIVE_PROGRESS',
           payload: {
             requestId, mode: activeMode,
-            text: `Загрузка меток, ФИО, групп и статусов (пачка #${pageNum}: ${pageDocs.length} док.)...`
+            text: `Обработка документов (пачка #${pageNum}: ${pageDocs.length} док.)...`
           }
         }, '*');
 
-        for (let i = 0; i < pageDocs.length; i += CONCURRENCY_LIMIT) {
-          checkActive();
-          const chunk = pageDocs.slice(i, i + CONCURRENCY_LIMIT);
-          await Promise.all([
-            ...chunk.map(doc => enrichSingleDocument(doc, checkActive)),
-            activeMode === 'registrars' && enrichRegistrarResults(chunk, checkActive)
-          ]);
-        }
+        await enrichPage(pageDocs, checkActive, {mode:activeMode,requestId,page:pageNum});
 
         matchedDocs.push(...pageDocs);
 

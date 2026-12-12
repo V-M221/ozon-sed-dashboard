@@ -48,7 +48,7 @@ async function loadExecutors({ includeQueues, failedSource } = {}) {
     assert.ok(matches.length <= 1, `Repeated ${type} for one request`);
     return matches[0]?.payload;
   }
-  return { sources: sources.sort(), day: result('LIVE_RESULT'), closed: result('CLOSED_INTERNAL_REQUESTS_RESULT'), queues: result('EXECUTOR_WORKLOAD_RESULT') };
+  return { messages, sources: sources.sort(), day: result('LIVE_RESULT'), closed: result('CLOSED_INTERNAL_REQUESTS_RESULT'), queues: result('EXECUTOR_WORKLOAD_RESULT') };
 }
 
 test('initial executor load publishes one complete queue snapshot and a separate daily result', async () => {
@@ -77,4 +77,16 @@ test('a failed active request source cannot publish a partial snapshot or advanc
   assert.equal(closed.closedInternalRequests.length, 1);
   assert.match(queues.error, /503/);
   assert.deepEqual(Object.keys(queues).sort(), ['error', 'requestId']);
+});
+
+test('each queue publishes its own docs before the request result even when requests fail',async()=>{
+  for(const failedSource of [undefined,'active-branch']){
+    const {messages}=await loadExecutors({failedSource});
+    const final=messages.findIndex(m=>m.type==='EXECUTOR_WORKLOAD_RESULT');
+    for(const status of ['ASSIGNED','ON_HOLD']){
+      const index=messages.findIndex(m=>m.type==='EXECUTOR_SECTION_PROGRESS' && m.payload.status===status);
+      assert.ok(index>=0 && index<final);
+      assert.ok(Array.isArray(messages[index].payload.docs));
+    }
+  }
 });

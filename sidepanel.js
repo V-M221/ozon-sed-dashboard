@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.28';
+const PANEL_BUILD_VERSION = '3.1.29';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -23,7 +23,7 @@ let rawClosedInternalRequestDocs = [];
 let rawInternalRequestsInWork = [];
 let rawInternalRequestsOnHold = [];
 let closedRequestsLoading = false;
-const executorQueues = { requestId: null, fetchedAt: null };
+const executorQueues = { requestId: null, fetchedAt: null, ready: new Map() };
 
 function showQueueStatus(message = '') {
   const time = executorQueues.fetchedAt ? formatDateTimeWithSecRu(executorQueues.fetchedAt) : '';
@@ -859,6 +859,54 @@ function showSkeleton(prefix, show) {
 
 }
 
+const documentProgress = {executors:new Map(),registrars:new Map(),deadlines:new Map()};
+
+function paintSteps(prefix, steps) {
+  const names = {waiting:'ожидание',active:'загрузка',done:'готово',error:'ошибка'};
+  const host = document.getElementById(prefix+'Steps');
+  host.innerHTML = steps.filter(([,state])=>state).map(([label,state],i)=>
+    '<span data-state="'+state+'" aria-label="'+label+', '+names[state]+'"><i aria-hidden="true">'+
+    ({active:'',done:'✓',error:'!',waiting:i+1}[state])+'</i>'+label+'</span>').join('');
+}
+
+function documentSteps(mode) {
+  const pages = [...documentProgress[mode].values()];
+  const groups = [['marks','Метки'],['people','Сотрудники']];
+  if (mode === 'registrars') groups.push(['results','Результаты регистрации']);
+  return groups.map(([key,label])=>{
+    const total = pages.reduce((n,p)=>n+p.total,0);
+    const count = pages.reduce((n,p)=>n+p[key],0);
+    if (!total) {
+      const complete = mode === 'executors' && dayStep === 'done' &&
+        !queueSteps.slice(0,2).some(state=>state==='active'||state==='waiting');
+      return [label,complete?'done':'waiting'];
+    }
+    return [label+' '+count+'/'+total,count===total?'done':'active'];
+  });
+}
+
+function paintDocumentProgress(mode) {
+  if (mode === 'executors') return renderExecutorSteps();
+  const prefix = mode === 'deadlines' ? 'dl' : 'rg';
+  const page = documentProgress[mode].get('daily');
+  paintSteps(prefix, [['Документы'+(page?' · пачка '+page.page:''),'active'],...documentSteps(mode)]);
+}
+
+function receiveDocumentProgress({mode,requestId,status,stage,page,count,total}) {
+  const streams = documentProgress[mode];
+  if (!requestId || !(streams instanceof Map)) return;
+  if (status) {
+    if (mode !== 'executors' || !['ASSIGNED','ON_HOLD'].includes(status) || requestId !== executorQueues.requestId) return;
+  } else if (mode === 'deadlines' ? requestId !== activeDueRequest :
+      !STATE[mode].loading || requestId !== STATE[mode].requestId) return;
+  if (![page,count,total].every(Number.isSafeInteger) || page<1 || count<0 || count>total) return;
+  const key = status || 'daily';
+  if (stage === 'page') streams.set(key,{page,total,marks:0,people:0,results:0});
+  else if (['marks','people','results'].includes(stage) && streams.get(key)?.page === page) streams.get(key)[stage]=count;
+  else return;
+  paintDocumentProgress(mode);
+}
+
 let queueSteps = [];
 let dayStep, requestStep;
 function renderExecutorSteps() {
@@ -866,14 +914,10 @@ function renderExecutorSteps() {
   const requests = requestStep === 'error' || queueSteps[2] === 'error' ? 'error'
     : [requestStep,queueSteps[2]].includes('active') ? 'active'
     : [requestStep,queueSteps[2]].includes('waiting') ? 'waiting' : 'done';
-  const states = [dayStep,queueSteps[0],queueSteps[1],requests];
-  const labels = ['Закрытые','На удержании','В работе','Запросы'];
-  const names = {waiting:'ожидание',active:'загрузка',done:'готово',error:'ошибка'};
-  const host = document.getElementById('exSteps');
-  host.innerHTML = states.map((state,i)=>state ?
-    '<span data-state="'+state+'" aria-label="'+labels[i]+', '+names[state]+'"><i aria-hidden="true">'+
-    ({active:'',done:'✓',error:'!',waiting:i+1}[state])+'</i>'+labels[i]+'</span>' : '').join('');
-  const failed = states.includes('error');
+  const steps = [['Закрытые',dayStep],['На удержании',queueSteps[0]],['В работе',queueSteps[1]],
+    ...documentSteps('executors'),['Запросы',requests]];
+  paintSteps('ex',steps);
+  const failed = steps.some(([,state])=>state==='error');
   document.getElementById('exProgressBar').classList.toggle('active', Boolean(running || failed));
   document.getElementById('exBtnStop').innerText = running ? 'Стоп' : 'Закрыть';
   if (!STATE.executors.loading) document.getElementById('exProgressText').innerText =
@@ -955,6 +999,8 @@ async function ensureConnectionAndSend(tabId, command) {
   const requireFreshScripts = command.type === 'ASSIGN_TICKETS';
   await connectSedBridge(tabId, requireFreshScripts);
   if (requireFreshScripts && panelAccess !== 'ready') throw new Error('Доступ к СЭД недоступен. Обновите расширение и вкладку СЭД.');
+  if (command.type === 'FETCH_OPERATOR_STATUSES' && (!operatorStatusesEnabled(command.payload.mode) ||
+      activeOperatorStatusRequestIds[command.payload.mode] !== command.payload.requestId)) return;
   return sendWidgetCommand(tabId, command);
 }
 
@@ -993,6 +1039,9 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   st.requestId = requestId;
   st.loading = true;
   const includeQueues = mode === 'executors' && refreshQueues;
+  if (includeQueues || mode==='registrars') documentProgress[mode].clear();
+  else documentProgress[mode].delete('daily');
+  if (mode==='registrars') paintDocumentProgress(mode);
   if (includeQueues) stopDispatchedLoad('queues', 'STOP_FETCH');
   stopDispatchedLoad(mode, 'STOP_DATE');
   if (mode === 'executors') {
@@ -1010,6 +1059,12 @@ async function fetchWidgetData(mode, refreshQueues = true) {
     document.getElementById('internalRequestWarning').hidden = true;
     if (includeQueues) {
       executorQueues.requestId = requestId;
+      executorQueues.fetchedAt = null;
+      executorQueues.ready.clear();
+      rawAssignedDocs = [];
+      rawHoldDocs = [];
+      rawInternalRequestsInWork = [];
+      rawInternalRequestsOnHold = [];
       showQueueStatus('обновляются…');
     }
   }
@@ -1062,7 +1117,12 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   }
 }
 
+function operatorStatusesEnabled(mode) {
+  return document.getElementById(STATE[mode].prefix + 'Table')?.dataset.statusVisible === 'true';
+}
+
 async function requestOperatorStatuses(mode) {
+  if (panelAccess !== 'ready' || !operatorStatusesEnabled(mode)) return;
   if (panelAccess !== 'ready') return;
   const sources = mode === 'executors'
     ? [...STATE.executors.docs, ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs, ...rawInternalRequestsInWork, ...rawInternalRequestsOnHold]
@@ -1211,6 +1271,8 @@ async function changeDeadlinePeriod(period, force = false) {
 
   const requestId = crypto.randomUUID();
   activeDueRequest = requestId;
+  documentProgress.deadlines.clear();
+  paintDocumentProgress('deadlines');
   renderDeadlinePanel();
   try {
     const tab = await findSedTab();
@@ -2039,6 +2101,7 @@ function renderDeadlineAggregate(docs, ready, message, incomplete, size = docs.l
 function renderDeadlinePanel() {
   const overdue = deadlinePeriod === 'overdue';
   const waiting = Boolean(activeDueRequest);
+  setProgress('dl', waiting);
   const error = dueDateError;
   const needsDate = !targetDueYMD;
   const ready = !waiting && !error && !needsDate && (overdue ? loadedOverdueYMD : loadedDueYMD) === targetDueYMD;
@@ -3023,9 +3086,22 @@ chrome.runtime.onMessage.addListener((msg) => {
     addLog(msg.payload.level, msg.payload.message, msg.payload.details, msg.payload.time);
     return;
   }
+  if (msg.type === 'DOCUMENT_PROGRESS' && msg.payload) {
+    receiveDocumentProgress(msg.payload);
+    return;
+  }
   if (msg.type === 'EXECUTOR_SECTION_PROGRESS') {
     const { requestId, status, state } = msg.payload;
     if (!requestId || requestId !== executorQueues.requestId || !['done','error'].includes(state)) return;
+    if (!['ASSIGNED','ON_HOLD'].includes(status)) return;
+    if (state === 'done' && Array.isArray(msg.payload.docs)) {
+      if (status === 'ASSIGNED') rawAssignedDocs = msg.payload.docs;
+      else rawHoldDocs = msg.payload.docs;
+      executorQueues.ready.set(status, msg.payload.fetchedAtIso || new Date().toISOString());
+      populateDropdowns('executors');
+      populateDeadlineFilterOptions();
+    }
+    if (!STATE.executors.loading) renderWidgetTable('executors');
     queueSteps[status === 'ON_HOLD' ? 0 : 1] = state;
     if (queueSteps.slice(0,2).every(x=>x === 'done' || x === 'error')) {
       queueSteps[2] = 'active';
@@ -3056,7 +3132,10 @@ chrome.runtime.onMessage.addListener((msg) => {
 
     if (mode === 'executors') {
       dayStep = 'done';
-      if (executorQueues.requestId === st.requestId) queueSteps = ['active','active','waiting'];
+      if (executorQueues.requestId === st.requestId) {
+        queueSteps = ['active','active','waiting'];
+        documentProgress.executors.clear();
+      }
       else requestStep = 'active';
       renderExecutorSteps();
     } else setProgress(st.prefix, false);
@@ -3071,8 +3150,8 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.payload.error) {
       finishQueueError(msg.payload.error);
     } else {
-      rawAssignedDocs = msg.payload.assignedDocs;
-      rawHoldDocs = msg.payload.onHoldDocs;
+      if (!executorQueues.ready.has('ASSIGNED')) rawAssignedDocs = msg.payload.assignedDocs;
+      if (!executorQueues.ready.has('ON_HOLD')) rawHoldDocs = msg.payload.onHoldDocs;
       rawInternalRequestsInWork = msg.payload.internalRequestsInWork;
       rawInternalRequestsOnHold = msg.payload.internalRequestsOnHold;
       collapseReportTables('executors');
@@ -3106,7 +3185,7 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
   if (msg.type === 'OPERATOR_STATUSES_RESULT' && msg.payload) {
     const { mode, requestId, statuses } = msg.payload;
-    if (!STATE[mode] || activeOperatorStatusRequestIds[mode] !== requestId) return;
+    if (!STATE[mode] || !operatorStatusesEnabled(mode) || activeOperatorStatusRequestIds[mode] !== requestId) return;
     const statusById = new Map((statuses || []).map(item => [String(item.operatorId), item]));
     const sources = mode === 'executors'
       ? [...STATE.executors.docs, ...rawAssignedDocs, ...rawHoldDocs, ...rawClosedInternalRequestDocs, ...rawInternalRequestsInWork, ...rawInternalRequestsOnHold]
@@ -3267,11 +3346,21 @@ function makePairedMetricValue(docsArr, title, sub, kind, shortLabel, tooltipLab
   return `<button type="button" class="cell-btn paired-metric ${kind}" data-drill="${key}" ${tooltipLabel ? `data-assigned-tip="${key}"` : ''}>${cnt} ${shortLabel}</button>`;
 }
 
-function makePairedStatusCell(documentItems, requestItems, title, sub, statusLabel) {
-  if (!executorQueues.fetchedAt) return '<td class="cell-zero" title="Данные очередей ещё не загружены">—</td>';
+function queueMetric(status, items, title, sub, kind, unit, tooltip) {
+  const part = kind === 'metric-request' ? 'REQUESTS' : status;
+  if (executorQueues.fetchedAt || executorQueues.ready.has(part)) {
+    return makePairedMetricValue(items, title, sub, kind, unit, tooltip);
+  }
+  if (!executorQueues.requestId || queueSteps[part === 'REQUESTS' ? 2 : part === 'ASSIGNED' ? 1 : 0] === 'error') {
+    return '<span class="paired-metric zero" title="Нет данных">— ' + unit + '</span>';
+  }
+  return '<span class="paired-metric ' + kind + ' loading" aria-label="Загрузка: ' + unit + '"><span class="sk-inline"></span> ' + unit + '</span>';
+}
+
+function makePairedStatusCell(status, documentItems, requestItems, title, sub, statusLabel) {
   return `<td class="paired-count-cell"><div class="paired-count-values">
-    ${makePairedMetricValue(documentItems, title, `${sub} · документы`, 'metric-document', 'док.', `Документы ${statusLabel}`)}
-    ${makePairedMetricValue(requestItems, title, `${sub} · внутренние запросы`, 'metric-request', 'зап.', `Внутренние запросы ${statusLabel}`)}
+    ${queueMetric(status, documentItems, title, `${sub} · документы`, 'metric-document', 'док.', `Документы ${statusLabel}`)}
+    ${queueMetric(status, requestItems, title, `${sub} · внутренние запросы`, 'metric-request', 'зап.', `Внутренние запросы ${statusLabel}`)}
   </div></td>`;
 }
 
@@ -3707,7 +3796,8 @@ function finishExecutorTable(columns,filtered,date,sources){
     const context=row.dataset.context;
     item.sliceKey=JSON.stringify([context,item.title,item.sub,key,type]);
     const queue=index===1||index===2;
-    const period=queue?'снимок очередей '+formatDateTimeWithSecRu(executorQueues.fetchedAt):'за '+date;
+    const snapshot=executorQueues.fetchedAt || executorQueues.ready.get(index===1?'ASSIGNED':'ON_HOLD');
+    const period=queue?'снимок очередей '+formatDateTimeWithSecRu(snapshot):'за '+date;
     if(context){
       const detail=row.classList.contains('doctype-row')?row.cells[0].title:'';
       item.title=[context,detail].filter(Boolean).join(' → ');
@@ -3924,8 +4014,8 @@ function renderWidgetTable(mode) {
     const isDocument = unit === 'док.';
     const kind = isDocument ? 'metric-document' : 'metric-request';
     const name = isDocument ? 'Документы' : 'Запросы';
-    return `<td>${executorQueues.fetchedAt ? makePairedMetricValue(assigned, title, subtitle, kind, unit, name + ' в работе') : '—'}</td>
-      <td>${executorQueues.fetchedAt ? makePairedMetricValue(onHold, title, subtitle, kind, unit, name + ' на удержании') : '—'}</td>
+    return `<td>${queueMetric('ASSIGNED', assigned, title, subtitle, kind, unit, name + ' в работе')}</td>
+      <td>${queueMetric('ON_HOLD', onHold, title, subtitle, kind, unit, name + ' на удержании')}</td>
       <td>${makePairedMetricValue(closed, title, subtitle + ' · закрыто за ' + dateRu, kind, unit)}</td>`;
   }
 
@@ -4006,8 +4096,8 @@ function renderWidgetTable(mode) {
 
     html += `<tr class="group-row">
       <td class="sticky-col" data-grp="${escapeHtml(g.groupName)}"><span class="group-line"><button type="button" class="obi-row-disclosure" aria-expanded="${!isCol}" aria-label="${isCol ? 'Развернуть' : 'Свернуть'} группу ${escapeHtml(g.groupName)}"></button><span class="group-name" title="${escapeHtml(g.groupName)}">${escapeHtml(g.groupName)}</span><span class="grp-badge">${sortedUsers.length}</span>${detailControls('data-grp-types', g.groupName, !isCol && isGroupTypesExpanded, groupRequestKey, !isCol && isGroupRequestsExpanded)}</span></td>
-      ${isExec ? makePairedStatusCell(g.assigned, g.internalRequestsInWork, `Группа: ${g.groupName}`, 'Документы и внутренние запросы', 'в работе (снимок очередей)') : ''}
-      ${isExec ? makePairedStatusCell(g.onHold, g.internalRequestsOnHold, `Группа: ${g.groupName}`, 'Документы и внутренние запросы', 'на удержании (снимок очередей)') : ''}
+      ${isExec ? makePairedStatusCell('ASSIGNED', g.assigned, g.internalRequestsInWork, `Группа: ${g.groupName}`, 'Документы и внутренние запросы', 'в работе (снимок очередей)') : ''}
+      ${isExec ? makePairedStatusCell('ON_HOLD', g.onHold, g.internalRequestsOnHold, `Группа: ${g.groupName}`, 'Документы и внутренние запросы', 'на удержании (снимок очередей)') : ''}
       ${isExec ? makePairedClosedCell(g.all, g.internalRequests, closedRequestsLoading, `Группа: ${g.groupName}`, 'Итого', dateRu) : ''}
       ${makeDrillCell(g.all, `Группа: ${g.groupName}`, `Все документы подразделения за ${dateRu}`, mode)}
       ${renderBreakdownCells(g.noMark, g.withMarks, g.byMark, `Группа: ${g.groupName}`, '')}
@@ -4060,8 +4150,8 @@ function renderWidgetTable(mode) {
           <td class="sticky-col" data-usr="${escapeHtml(userKey)}" title="Развернуть детализацию сотрудника">
             <span class="operator-line"><button type="button" class="obi-row-disclosure" aria-expanded="${isUserExp || isUserRequestsExpanded}" aria-label="${isUserExp || isUserRequestsExpanded ? 'Свернуть' : 'Развернуть'} ${escapeHtml(u.person)}"></button><span class="operator-name" title="${escapeHtml(u.person)}">${personDisplayHtml}</span>${statusRender.html}${actionsHtml}</span>
           </td>
-      ${isExec ? makePairedStatusCell(u.assigned, u.internalRequestsInWork, u.person, `Группа: ${g.groupName}`, 'в работе (снимок очередей)') : ''}
-      ${isExec ? makePairedStatusCell(u.onHold, u.internalRequestsOnHold, u.person, `Группа: ${g.groupName}`, 'на удержании (снимок очередей)') : ''}
+      ${isExec ? makePairedStatusCell('ASSIGNED', u.assigned, u.internalRequestsInWork, u.person, `Группа: ${g.groupName}`, 'в работе (снимок очередей)') : ''}
+      ${isExec ? makePairedStatusCell('ON_HOLD', u.onHold, u.internalRequestsOnHold, u.person, `Группа: ${g.groupName}`, 'на удержании (снимок очередей)') : ''}
       ${isExec ? makePairedClosedCell(u.all, u.internalRequests, closedRequestsLoading, u.person, `Группа: ${g.groupName}`, dateRu) : ''}
           ${makeDrillCell(u.all, u.person, `Группа: ${g.groupName} · Статус: ${statusRender.text || '—'} · Все документы за ${dateRu}`, mode)}
           ${renderBreakdownCells(u.noMark, u.withMarks, u.byMark, u.person, `Группа: ${g.groupName} · `)}
@@ -4106,8 +4196,8 @@ function renderWidgetTable(mode) {
 
     html += `<tr class="total-row">
       <td class="sticky-col">ИТОГО ЗА ${dateRu}${detailControls('data-total-types', '', st.totalDocTypesExpanded, 'total', st.totalRequestThemesExpanded)}</td>
-      ${isExec ? makePairedStatusCell(grandAssigned, filteredInternalRequestsInWork, 'Все подразделения', 'Общий итог', 'в работе (снимок очередей)') : ''}
-      ${isExec ? makePairedStatusCell(filteredOnHold, filteredInternalRequestsOnHold, 'Все подразделения', 'Общий итог', 'на удержании (снимок очередей)') : ''}
+      ${isExec ? makePairedStatusCell('ASSIGNED', grandAssigned, filteredInternalRequestsInWork, 'Все подразделения', 'Общий итог', 'в работе (снимок очередей)') : ''}
+      ${isExec ? makePairedStatusCell('ON_HOLD', filteredOnHold, filteredInternalRequestsOnHold, 'Все подразделения', 'Общий итог', 'на удержании (снимок очередей)') : ''}
       ${isExec ? makePairedClosedCell(filtered, filteredInternalRequests, closedRequestsLoading, 'Все подразделения', 'Общий итог', dateRu) : ''}
       ${makeDrillCell(filtered, `Все подразделения за ${dateRu}`, 'Общий итог за день', mode)}
       ${renderBreakdownCells(grandNoMark, grandWithMarks, grandByMark, `Общий итог за ${dateRu}`, '')}
@@ -5176,10 +5266,20 @@ if (document.body && typeof document.body.querySelectorAll === "function") {
     const table = document.getElementById(prefix + 'Table');
     const settings = document.getElementById(prefix + 'TableSettings');
     if (!toggle || !table || !settings) continue;
-    function syncStatus() { const show = readStatusSettings()[mode] === true; toggle.checked = show; table.dataset.statusVisible = String(show); }
+    function applyStatusVisibility(show) {
+      const wasVisible = table.dataset.statusVisible === 'true';
+      table.dataset.statusVisible = String(show);
+      if (wasVisible === show) return;
+      if (show) requestOperatorStatuses(mode);
+      else activeOperatorStatusRequestIds[mode] = null;
+    }
+    function syncStatus() {
+      toggle.checked = readStatusSettings()[mode] === true;
+      applyStatusVisibility(toggle.checked);
+    }
     toggle.addEventListener('change', event => {
       if (settings.tagName === 'DIALOG' && event.isTrusted) return;
-      table.dataset.statusVisible = String(toggle.checked);
+      applyStatusVisibility(toggle.checked);
       try { const data = readStatusSettings(); data[mode] = toggle.checked; localStorage.setItem(STATUS_KEY, JSON.stringify(data)); } catch {}
     });
     if (settings.tagName !== 'DIALOG') settings.addEventListener('keydown', event => { if (event.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary')?.focus(); event.stopPropagation(); } });

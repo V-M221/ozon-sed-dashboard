@@ -8,6 +8,12 @@
 
   const pendingMessages = new Map();
 
+  function previewProgress(mode,requestId,total,status) {
+    for (const stage of ['page','marks','people',...(mode==='registrars'?['results']:[])]) {
+      emitRuntimeMessage({type:'DOCUMENT_PROGRESS',payload:{mode,requestId,status,stage,page:1,total,count:stage==='page'?0:total}},requestId,!status);
+    }
+  }
+
   function emitRuntimeMessage(msg, requestId, dated = false) {
     const timer = setTimeout(() => {
       pendingMessages.delete(timer);
@@ -18,8 +24,9 @@
           console.error('[chrome-mock] listener error:', err);
         }
       });
-    }, ({LIVE_RESULT:650,CLOSED_INTERNAL_REQUESTS_RESULT:2200,EXECUTOR_WORKLOAD_RESULT:2450,
-      EXECUTOR_SECTION_PROGRESS:msg.payload?.status === 'ASSIGNED' ? 1300 : 1650})[msg.type] || 30);
+    }, msg.type==='DOCUMENT_PROGRESS' ? (msg.payload.status?950:0)+({page:180,marks:480,people:670,results:870})[msg.payload.stage] :
+    ({LIVE_RESULT:msg.payload?.mode==='registrars'?1200:900,DUE_DATE_RESULT:1100,CLOSED_INTERNAL_REQUESTS_RESULT:2200,EXECUTOR_WORKLOAD_RESULT:2450,
+      EXECUTOR_SECTION_PROGRESS:msg.payload?.status === 'ASSIGNED' ? 1750 : 1950})[msg.type] || 30);
     if (requestId != null) pendingMessages.set(timer, { requestId, dated });
   }
 
@@ -160,6 +167,7 @@
         }, payload.requestId, true);
 
         const items = buildSampleDocs(dateYMD, mode === 'registrars' ? 32 : 40, mode === 'registrars' ? 'ASSIGNED' : 'CLOSED');
+        previewProgress(mode,payload.requestId,items.length);
         if (mode === 'registrars') {
           const results = ['Направлен исходящий документ - ЭЗП', 'Передан на исполнение', ''];
           items.forEach((doc, index) => { doc.resultName = results[index % results.length]; });
@@ -184,10 +192,11 @@
       }
       if (mode === 'executors' && payload.includeQueues !== false) {
         const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
-        for (const status of ['ASSIGNED','ON_HOLD']) emitRuntimeMessage({
-          type:'EXECUTOR_SECTION_PROGRESS',payload:{requestId:payload.requestId,status,state:'done'}
-        },payload.requestId);
         cachedAssigned = cachedAssigned || buildSampleDocs(today, 9, 'ASSIGNED', today);
+        previewProgress(mode,payload.requestId,cachedAssigned.length,'ASSIGNED');
+        for (const status of ['ASSIGNED','ON_HOLD']) emitRuntimeMessage({
+          type:'EXECUTOR_SECTION_PROGRESS',payload:{requestId:payload.requestId,status,state:'done',docs:status==='ASSIGNED'?cachedAssigned:[],fetchedAtIso:new Date().toISOString()}
+        },payload.requestId);
         emitRuntimeMessage({
           type: 'EXECUTOR_WORKLOAD_RESULT',
           payload: {
@@ -205,6 +214,7 @@
       const dueDateYMD = payload.dueDateYMD || new Date().toISOString().slice(0, 10);
       if (payload.overdue) cachedOverdue = buildSampleDocs(dueDateYMD, 6, 'CREATED', dueDateYMD);
       else cachedDueToday = buildSampleDocs(dueDateYMD, 8, 'ACKNOWLEDGED', dueDateYMD);
+      previewProgress('deadlines',payload.requestId,(payload.overdue?cachedOverdue:cachedDueToday).length);
       emitRuntimeMessage({
         type: 'DUE_DATE_RESULT',
         payload: {

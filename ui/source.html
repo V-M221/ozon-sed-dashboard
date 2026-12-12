@@ -784,7 +784,7 @@
     .cell-btn.paired-metric:is(:hover, :focus-visible) { background: var(--o3-brand); color: var(--o3-on-brand); }
     .cell-btn.metric-request:is(:hover, :focus-visible) { background: var(--o3-pink-text); color: var(--o3-surface); }
     .paired-metric.zero { font-weight: 600; }
-    .paired-metric.metric-request.loading .sk-inline { width: 2ch; height: .8em; flex: none; }
+    .paired-metric.loading .sk-inline { width: 2ch; height: .8em; flex: none; }
     .paired-metric.loading { cursor: default; }
     .op-status-skeleton { display: inline-flex; align-items: center; min-height: 16px; }
     .op-status-skeleton .sk-inline { width: 96px; height: 12px; }
@@ -948,18 +948,18 @@
       .doc-top { flex-wrap: wrap; }
     }
   
-#exProgressBar {flex-wrap:wrap;font-weight:400}
-#exSteps {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#exSteps span {display:inline-flex;align-items:center;gap:5px;color:var(--o3-text-sec)}
-#exSteps span+span:before {content:"";width:12px;border-top:1px solid currentColor;opacity:.5}
-#exSteps span[data-state="active"],#exSteps span[data-state="done"] {color:var(--o3-blue)}
-#exSteps span[data-state="error"] {color:var(--o3-red,#d64545)}
-#exSteps i {font:normal 11px/16px sans-serif;text-align:center;width:16px;height:16px;border:1px solid currentColor;border-radius:50%}
-#exSteps [data-state="active"] i {border-right-color:transparent;animation:exSpin .85s linear infinite}
+#exProgressBar,#rgProgressBar,#dlProgressBar {flex-wrap:wrap;font-weight:400}
+.load-steps {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.load-steps span {display:inline-flex;align-items:center;gap:5px;color:var(--o3-text-sec)}
+.load-steps span+span:before {content:"";width:12px;border-top:1px solid currentColor;opacity:.5}
+.load-steps span[data-state="active"],.load-steps span[data-state="done"] {color:var(--o3-blue)}
+.load-steps span[data-state="error"] {color:var(--o3-red,#d64545)}
+.load-steps i {font:normal 11px/16px sans-serif;text-align:center;width:16px;height:16px;border:1px solid currentColor;border-radius:50%}
+.load-steps [data-state="active"] i {border-right-color:transparent;animation:exSpin .85s linear infinite}
 @keyframes exSpin {to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){#exSteps i {animation:none!important}}
-#exProgressText {flex:1 1 190px}
-#exBtnStop {margin-left:auto}
+@media(prefers-reduced-motion:reduce){.load-steps i {animation:none!important}}
+#exProgressText,#rgProgressText {flex:1 1 190px}
+#exBtnStop,#rgBtnStop {margin-left:auto}
 #versionWarning {padding:6px 10px;font-size:12px}
 </style>
   <link rel="stylesheet" href="preview-forms.css">
@@ -1039,6 +1039,7 @@
         <div id="alertQueueFilter" class="o3-field" data-label="Очередь"></div>
       </div>
     </div>
+      <div id="dlProgressBar" class="progress-bar"><div id="dlSteps" class="load-steps" role="status"></div></div>
       <div id="deadlineAggregate" class="deadline-aggregate">
         <div class="deadline-aggregate-toolbar deadline-table-heading">
           <strong class="deadline-table-title">Сводка</strong>
@@ -1124,7 +1125,7 @@
       </div>
 
       <div id="exProgressBar" class="progress-bar">
-        <div id="exSteps" role="status"></div><span id="exProgressText">Запрос к API СЭД...</span>
+        <div id="exSteps" class="load-steps" role="status"></div><span id="exProgressText">Запрос к API СЭД...</span>
         <button id="exBtnStop" class="btn btn-ghost" style="padding:3px 8px; font-size:11px;">Стоп</button>
       </div>
     </div>
@@ -1272,7 +1273,7 @@
       </div>
 
       <div id="rgProgressBar" class="progress-bar">
-        <span id="rgProgressText">Запрос к API СЭД...</span>
+        <div id="rgSteps" class="load-steps" role="status"></div><span id="rgProgressText">Запрос к API СЭД...</span>
         <button id="rgBtnStop" class="btn btn-ghost" style="padding:3px 8px; font-size:11px;">Стоп</button>
       </div>
     </div>

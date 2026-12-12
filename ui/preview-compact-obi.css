@@ -456,7 +456,13 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
 :is(#rgTable,#exTable) .rg-guide {flex:0 0 16px;height:32px;margin-block:-3px;background:linear-gradient(var(--o3-border),var(--o3-border)) center / 1px 100% no-repeat}
 :is(#rgTable,#exTable) .rg-space {flex:0 0 24px}
 :is(#rgTable,#exTable) .rg-name,:is(#rgTable,#exTable) .sort-label {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-:is(#rgTable,#exTable) .rg-name {margin:0 6px 0 4px}
+/* Keep counters and controls at the cell edge, independent of tree depth. */
+#rgTable .rg-line > :not(.rg-name,.rg-guide,.rg-space) {flex-shrink:0}
+#rgTable .rg-name, #exTable .summary-total-label {flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rgTable .rg-name {margin:0 6px 0 4px}
+#rgTable .rg-line .grp-badge {margin:0 7px 0 2px}
+#rgTable .rg-line .op-actions {gap:2px;margin-left:3px}
+#rgTable .rg-line .icon-action-btn {width:19px;height:20px}
 :is(#rgTable,#exTable) .rg-extra,:is(#rgTable,#exTable) .deadline-sort-button {font:inherit;display:inline-flex;align-items:center;gap:4px;min-width:0;padding:0;background:none;border:none;color:inherit;cursor:pointer}
 :is(#rgTable,#exTable) .rg-extra {flex:0 0 22px;justify-content:center;height:22px;border-radius:6px;color:var(--o3-blue);background:var(--o3-blue-light);font-size:17px}
 :is(#rgTable,#exTable) .deadline-sort-button:hover,:is(#rgTable,#exTable) th[aria-sort] .deadline-sort-button,:is(#rgTable,#exTable) [data-rg-branch] .rg-name {color:var(--o3-blue)}

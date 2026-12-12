@@ -4,7 +4,7 @@ const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
 const loadOptions = {};
-const PANEL_BUILD_VERSION = '3.1.30';
+const PANEL_BUILD_VERSION = '3.1.31';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -4200,7 +4200,7 @@ function renderWidgetTable(mode) {
     expRows.push(totExp);
 
     html += `<tr class="total-row">
-      <td class="sticky-col">ИТОГО ЗА ${dateRu}${detailControls('data-total-types', '', st.totalDocTypesExpanded, 'total', st.totalRequestThemesExpanded)}</td>
+      <td class="sticky-col"><span class="group-line"><span class="summary-total-label">ИТОГО ЗА ${dateRu}</span>${detailControls('data-total-types', '', st.totalDocTypesExpanded, 'total', st.totalRequestThemesExpanded)}</span></td>
       ${isExec ? makePairedStatusCell('ASSIGNED', grandAssigned, filteredInternalRequestsInWork, 'Все подразделения', 'Общий итог', 'в работе (снимок очередей)') : ''}
       ${isExec ? makePairedStatusCell('ON_HOLD', filteredOnHold, filteredInternalRequestsOnHold, 'Все подразделения', 'Общий итог', 'на удержании (снимок очередей)') : ''}
       ${isExec ? makePairedClosedCell(filtered, filteredInternalRequests, closedRequestsLoading, 'Все подразделения', 'Общий итог', dateRu) : ''}

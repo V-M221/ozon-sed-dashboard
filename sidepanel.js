@@ -3,7 +3,7 @@ const CHATZONE_BASE_URL = "https://chatzone.o3t.ru/ozon/messages/@";
 const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
-const PANEL_BUILD_VERSION = '3.1.26';
+const PANEL_BUILD_VERSION = '3.1.27';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -859,6 +859,27 @@ function showSkeleton(prefix, show) {
 
 }
 
+let queueSteps = [];
+let dayStep, requestStep;
+function renderExecutorSteps() {
+  const running = STATE.executors.loading || closedRequestsLoading || executorQueues.requestId;
+  const requests = requestStep === 'error' || queueSteps[2] === 'error' ? 'error'
+    : [requestStep,queueSteps[2]].includes('active') ? 'active'
+    : [requestStep,queueSteps[2]].includes('waiting') ? 'waiting' : 'done';
+  const states = [dayStep,queueSteps[0],queueSteps[1],requests];
+  const labels = ['Закрытые','На удержании','В работе','Запросы'];
+  const names = {waiting:'ожидание',active:'загрузка',done:'готово',error:'ошибка'};
+  const host = document.getElementById('exSteps');
+  host.innerHTML = states.map((state,i)=>state ?
+    '<span data-state="'+state+'" aria-label="'+labels[i]+', '+names[state]+'"><i aria-hidden="true">'+
+    ({active:'',done:'✓',error:'!',waiting:i+1}[state])+'</i>'+labels[i]+'</span>' : '').join('');
+  const failed = states.includes('error');
+  document.getElementById('exProgressBar').classList.toggle('active', Boolean(running || failed));
+  document.getElementById('exBtnStop').innerText = running ? 'Стоп' : 'Закрыть';
+  if (!STATE.executors.loading) document.getElementById('exProgressText').innerText =
+    failed ? 'Часть данных не загрузилась' : '';
+}
+
 function setProgress(prefix, active, text = '') {
   const bar = document.getElementById(`${prefix}ProgressBar`);
   bar.classList.toggle('active', active);
@@ -955,6 +976,8 @@ function stopDispatchedLoad(section, type) {
 function finishQueueError(error) {
   dispatchedLoads.delete('queues');
   executorQueues.requestId = null;
+  queueSteps = queueSteps.map(x=>x === 'done' ? x : 'error');
+  renderExecutorSteps();
   showQueueStatus('не удалось обновить');
   addLog('warn', 'Не удалось обновить текущие очереди: ' + error);
 }
@@ -974,6 +997,11 @@ async function fetchWidgetData(mode, refreshQueues = true) {
   stopDispatchedLoad(mode, 'STOP_DATE');
   if (mode === 'executors') {
     closedRequestsLoading = true;
+    dayStep = 'active';
+    requestStep = 'waiting';
+    if (includeQueues) queueSteps = ['waiting','waiting','waiting'];
+    else if (!executorQueues.requestId) queueSteps = [];
+    renderExecutorSteps();
     rawClosedInternalRequestDocs = [];
     st.docs = [];
     st.fetchedAt = null;
@@ -998,7 +1026,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
     if (requestId === executorQueues.requestId) finishQueueError('Нет связи с СЭД');
     if (requestId !== st.requestId) return;
     st.loading = false;
-    if (mode === 'executors') closedRequestsLoading = false;
+    if (mode === 'executors') { closedRequestsLoading = false; dayStep = requestStep = 'error'; renderExecutorSteps(); }
     showSkeleton(p, false);
     if (mode === 'executors') renderWidgetTable(mode);
     const msg = 'Не найдена открытая вкладка https://crm.bank.ozon.ru/! Откройте СЭД в браузере и нажмите «Обновить».';
@@ -1026,7 +1054,7 @@ async function fetchWidgetData(mode, refreshQueues = true) {
     if (requestId === executorQueues.requestId) finishQueueError(e.message);
     if (requestId !== st.requestId) return;
     st.loading = false;
-    if (mode === 'executors') closedRequestsLoading = false;
+    if (mode === 'executors') { closedRequestsLoading = false; dayStep = requestStep = 'error'; renderExecutorSteps(); }
     showSkeleton(p, false);
     if (mode === 'executors') renderWidgetTable(mode);
     setProgress(p, true, 'Ошибка связи со вкладкой СЭД: ' + e.message);
@@ -2981,6 +3009,17 @@ chrome.runtime.onMessage.addListener((msg) => {
     addLog(msg.payload.level, msg.payload.message, msg.payload.details, msg.payload.time);
     return;
   }
+  if (msg.type === 'EXECUTOR_SECTION_PROGRESS') {
+    const { requestId, status, state } = msg.payload;
+    if (!requestId || requestId !== executorQueues.requestId || !['done','error'].includes(state)) return;
+    queueSteps[status === 'ON_HOLD' ? 0 : 1] = state;
+    if (queueSteps.slice(0,2).every(x=>x === 'done' || x === 'error')) {
+      queueSteps[2] = 'active';
+      if (requestId === STATE.executors.requestId) requestStep = 'active';
+    }
+    renderExecutorSteps();
+    return;
+  }
   if (msg.type === 'LIVE_PROGRESS') {
     const mode = (msg.payload && msg.payload.mode) || 'executors';
     if (msg.payload.requestId !== STATE[mode].requestId) return;
@@ -3000,7 +3039,12 @@ chrome.runtime.onMessage.addListener((msg) => {
     const asOfEl = document.getElementById(`${st.prefix}AsOfTime`);
     if (asOfEl) asOfEl.innerText = formatDateTimeWithSecRu(st.fetchedAt);
 
-    setProgress(st.prefix, false);
+    if (mode === 'executors') {
+      dayStep = 'done';
+      if (executorQueues.requestId === st.requestId) queueSteps = ['active','active','waiting'];
+      else requestStep = 'active';
+      renderExecutorSteps();
+    } else setProgress(st.prefix, false);
     populateDropdowns(mode);
     renderWidgetTable(mode);
     requestOperatorStatuses(mode);
@@ -3019,6 +3063,8 @@ chrome.runtime.onMessage.addListener((msg) => {
       executorQueues.fetchedAt = msg.payload.fetchedAtIso;
       executorQueues.requestId = null;
       showQueueStatus();
+      queueSteps = ['done','done','done'];
+      renderExecutorSteps();
     }
     populateDropdowns('executors');
     populateDeadlineFilterOptions();
@@ -3030,6 +3076,8 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.payload.requestId !== STATE.executors.requestId) return;
     closedRequestsLoading = false;
     dispatchedLoads.delete('executors');
+    requestStep = msg.payload.error ? 'error' : 'done';
+    renderExecutorSteps();
     rawClosedInternalRequestDocs = msg.payload.closedInternalRequests || [];
     document.getElementById('internalRequestWarning').hidden = !msg.payload.error;
     if (msg.payload.error) addLog('warn', `Не удалось загрузить внутренние запросы: ${msg.payload.error}`);
@@ -3129,7 +3177,12 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.payload.requestId !== STATE[mode].requestId) return;
     STATE[mode].loading = false;
     if (mode === 'registrars') dispatchedLoads.delete(mode);
-    if (mode === 'executors') closedRequestsLoading = false;
+    if (mode === 'executors') {
+      dayStep = 'error';
+      requestStep = 'active';
+      if (executorQueues.requestId === STATE[mode].requestId) queueSteps = ['active','active','waiting'];
+      renderExecutorSteps();
+    }
     const p = STATE[mode].prefix;
     showSkeleton(p, false);
     if (mode === 'executors') renderWidgetTable(mode);
@@ -4354,7 +4407,10 @@ function bindWidgetEvents(mode) {
     stopDispatchedLoad(mode, 'STOP_FETCH');
     st.requestId = null;
     st.loading = false;
-    if (mode === 'executors') closedRequestsLoading = false;
+    if (mode === 'executors') {
+      closedRequestsLoading = false;
+      queueSteps = [];
+    }
     setProgress(p, false);
     showSkeleton(p, false);
     if (mode === 'executors') renderWidgetTable(mode);
@@ -4519,7 +4575,7 @@ document.getElementById('btnDrCsv').onclick = () => exportReportList(activeDrawe
 const GITHUB_MANIFEST_URL = "https://raw.githubusercontent.com/V-M221/ozon-sed-dashboard/main/manifest.json";
 
 const REQUIRED_VERSION_KEY = 'o3_sed_required_version';
-const VERSION_CHECK_INTERVAL = 5 * 60 * 1000;
+const VERSION_CHECK_INTERVAL = 60000;
 let requiredVersion = null;
 let versionCheck = null;
 let lastVersionCheck = -Infinity;
@@ -4606,12 +4662,20 @@ async function fetchMainVersion() {
   }
 }
 
+let versionRetry;
 function checkForGithubUpdates() {
   rememberRequiredVersion(null);
   if (versionCheck || Date.now() - lastVersionCheck < VERSION_CHECK_INTERVAL) return versionCheck;
   lastVersionCheck = Date.now();
   versionCheck = fetchMainVersion().then(async version => {
     rememberRequiredVersion(version);
+    clearTimeout(versionRetry);
+    const failed = !validChromeVersion(version) && panelAccess !== 'blocked';
+    document.getElementById('versionWarning').hidden = !failed;
+    if (failed) {
+      lastVersionCheck = -Infinity;
+      versionRetry = setTimeout(() => { if (!document.hidden) checkForGithubUpdates(); }, 30000);
+    }
     if (panelAccess === 'checking') {
       panelAccess = 'ready';
       const tab = await findSedTab();
@@ -4671,13 +4735,18 @@ document.getElementById('btnApplyUpdate').onclick = () => chrome.runtime.reload(
 window.addEventListener('storage', event => {
   if (event.key === REQUIRED_VERSION_KEY || event.key === null) rememberRequiredVersion(event.newValue);
 });
+document.getElementById('retryVersion').onclick = () => {
+  lastVersionCheck = -Infinity;
+  checkForGithubUpdates();
+};
+window.addEventListener('online', checkForGithubUpdates);
 window.addEventListener('focus', checkForGithubUpdates);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) checkForGithubUpdates();
 });
 setInterval(() => {
   if (!document.hidden) checkForGithubUpdates();
-}, VERSION_CHECK_INTERVAL);
+}, VERSION_CHECK_INTERVAL / 2);
 checkForGithubUpdates();
 
 

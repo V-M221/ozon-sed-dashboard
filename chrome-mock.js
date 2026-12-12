@@ -18,7 +18,8 @@
           console.error('[chrome-mock] listener error:', err);
         }
       });
-    }, 30);
+    }, ({LIVE_RESULT:650,CLOSED_INTERNAL_REQUESTS_RESULT:2200,EXECUTOR_WORKLOAD_RESULT:2450,
+      EXECUTOR_SECTION_PROGRESS:msg.payload?.status === 'ASSIGNED' ? 1300 : 1650})[msg.type] || 30);
     if (requestId != null) pendingMessages.set(timer, { requestId, dated });
   }
 
@@ -183,6 +184,9 @@
       }
       if (mode === 'executors' && payload.includeQueues !== false) {
         const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
+        for (const status of ['ASSIGNED','ON_HOLD']) emitRuntimeMessage({
+          type:'EXECUTOR_SECTION_PROGRESS',payload:{requestId:payload.requestId,status,state:'done'}
+        },payload.requestId);
         cachedAssigned = cachedAssigned || buildSampleDocs(today, 9, 'ASSIGNED', today);
         emitRuntimeMessage({
           type: 'EXECUTOR_WORKLOAD_RESULT',
@@ -282,7 +286,7 @@
       get: async () => ({ name: 'MMCSRF', value: 'demo' })
     },
     tabs: {
-      query: async () => [{ id: 1, url: 'https://crm.bank.ozon.ru/sed' }],
+      query: async () => new URLSearchParams(location.search).get("sed") === "missing" ? [] : [{ id: 1, url: 'https://crm.bank.ozon.ru/sed' }],
       sendMessage: async (tabId, messagePayload) => {
         handleInjectorMessage(messagePayload);
         return { ok: true };

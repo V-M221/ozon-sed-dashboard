@@ -481,7 +481,7 @@ body[data-theme="dark"] :is(.o3-field-arrow, .obi-compact-select-chevron) {
 #exTable tr.tree-depth-2 .sticky-col {padding-left:38px;--tree-guide-width:32px}
 #exTable tr.tree-depth-3 .sticky-col {padding-left:54px;--tree-guide-width:48px}
 #exTable tr.tree-depth-4 .sticky-col {padding-left:70px;--tree-guide-width:64px}
-#exTable tr:is(.operator-row,.detail-section,.doctype-row) td.sticky-col {background-image:repeating-linear-gradient(90deg, transparent 0 13px,var(--o3-border) 13px 14px,transparent 14px 16px)}
+#exTable tr:is(.operator-row,.detail-section,.doctype-row) td.sticky-col {background-repeat:no-repeat!important;background-size:var(--tree-guide-width,0px) 100%!important;background-image:repeating-linear-gradient(90deg, transparent 0 13px,var(--o3-border) 13px 14px,transparent 14px 16px)}
 #exTable :is(.group-name,.operator-name,.doctype-row .cell-btn) {font-weight:400;color:var(--o3-blue)}
 #exTable .total-row td {text-transform:none}
 #exTable .total-row .tree-detail-controls {float:none;display:inline-flex;margin-left:6px;vertical-align:middle}

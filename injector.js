@@ -773,13 +773,23 @@
     if (!includeQueues) return postClosedInternalRequests(closedDateYMD, requestId);
 
     const checkActive = () => requireActive(activeLoads, requestId);
-    const documents = await Promise.allSettled(['ASSIGNED', 'ON_HOLD'].map(status =>
+    const documents = await Promise.allSettled(['ASSIGNED', 'ON_HOLD'].map(async status => {
+      let state = 'error';
+      try {
+        const docs = await
       fetchAllByFilter({
         statusIn: [status],
         documentCreatedFrom: '2026-01-01T00:00:00+03:00',
         documentCreatedTo: '2027-12-31T23:59:59+03:00'
-      }, checkActive, true)
-    ));
+      }, checkActive, true);
+        state = 'done';
+        return docs;
+      } finally {
+        if (activeLoads.has(requestId)) window.postMessage({
+          source: 'CRM_INJECTOR', type: 'EXECUTOR_SECTION_PROGRESS', payload: { requestId, status, state }
+        }, '*');
+      }
+    }));
     if (!activeLoads.has(requestId)) return;
 
     const closedRequests = postClosedInternalRequests(closedDateYMD, requestId);

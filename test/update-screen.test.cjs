@@ -32,8 +32,9 @@ function openPanel(installedVersion, remoteVersion, storage, tabs = [{ id: 7 }])
     document, window: { addEventListener() {} }, AbortController, setTimeout, clearTimeout, setInterval() {},
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     async fetch() {
-      if (!remoteVersion) throw new Error('offline');
-      return { ok: true, json: async () => ({ version: remoteVersion }) };
+      const version = typeof remoteVersion === 'function' ? remoteVersion() : remoteVersion;
+      if (!version) throw new Error('offline');
+      return { ok: true, json: async () => ({ version }) };
     },
     chrome: {
       runtime: { getManifest: () => ({ version: installedVersion }), reload: () => reloads.push(true), onMessage: { addListener() {} } },
@@ -113,4 +114,16 @@ test('each tab waits for its own explicit first load, including repeat visits',(
   }
   tabs.forEach(id=>elements.get(id).onclick());
   assert.deepEqual(calls,['executors','registrars','deadlines']);
+});
+
+test('network recovery blocks an open panel without waiting for a reload', async () => {
+  let version = null;
+  const panel = openPanel(released, () => version, new Map());
+  await settle();
+  assert.equal(panel.elements.get('versionWarning').hidden, false);
+  version = newer;
+  panel.elements.get('retryVersion').onclick();
+  await settle();
+  assertBlocked(panel);
+  assert.equal(panel.elements.get('versionWarning').hidden, true);
 });

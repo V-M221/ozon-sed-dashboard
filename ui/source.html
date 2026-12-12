@@ -947,7 +947,21 @@
       body.drawer-open { padding-right: 8px; }
       .doc-top { flex-wrap: wrap; }
     }
-  </style>
+  
+#exProgressBar {flex-wrap:wrap;font-weight:400}
+#exSteps {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#exSteps span {display:inline-flex;align-items:center;gap:5px;color:var(--o3-text-sec)}
+#exSteps span+span:before {content:"";width:12px;border-top:1px solid currentColor;opacity:.5}
+#exSteps span[data-state="active"],#exSteps span[data-state="done"] {color:var(--o3-blue)}
+#exSteps span[data-state="error"] {color:var(--o3-red,#d64545)}
+#exSteps i {font:normal 11px/16px sans-serif;text-align:center;width:16px;height:16px;border:1px solid currentColor;border-radius:50%}
+#exSteps [data-state="active"] i {border-right-color:transparent;animation:exSpin .85s linear infinite}
+@keyframes exSpin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#exSteps i {animation:none!important}}
+#exProgressText {flex:1 1 190px}
+#exBtnStop {margin-left:auto}
+#versionWarning {padding:6px 10px;font-size:12px}
+</style>
   <link rel="stylesheet" href="preview-forms.css">
   <link rel="stylesheet" href="preview-calendar.css">
   <link rel="stylesheet" href="preview-table-obi.css">
@@ -973,6 +987,7 @@
     <button id="retrySed" class="btn btn-primary" type="button">Проверить снова</button>
   </main>
   <div id="dashboardContent" hidden inert>
+    <div id="versionWarning" hidden role="status">Не удалось проверить версию. Повторим через 30 секунд. <button class="btn btn-ghost" id="retryVersion">Проверить сейчас</button></div>
   <!-- Верхняя панель: переключатель виджетов + кнопка версии + переключатель Тёмной/Светлой темы -->
   <header class="header-row">
     <div class="brand"><strong>СЭД</strong></div>
@@ -1109,7 +1124,7 @@
       </div>
 
       <div id="exProgressBar" class="progress-bar">
-        <span id="exProgressText">Запрос к API СЭД...</span>
+        <div id="exSteps" role="status"></div><span id="exProgressText">Запрос к API СЭД...</span>
         <button id="exBtnStop" class="btn btn-ghost" style="padding:3px 8px; font-size:11px;">Стоп</button>
       </div>
     </div>

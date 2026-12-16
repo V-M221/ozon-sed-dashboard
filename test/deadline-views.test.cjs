@@ -263,3 +263,32 @@ test('each report clears its own summary, totals and grouped detail on reload',(
   assert.equal(c.executorDetails.closed.size,2);
   for(const [key,value] of Object.entries(ex))if(key!=='docs')assert.equal(typeof value==='boolean'?value:value.size,typeof value==='boolean'?false:0,key);
 });
+
+test('executor detail dates are independent, sortable and absent from other reports',()=>{
+ const c=context();
+ const part=source.slice(source.indexOf('function rgDetailDefaults()'),source.indexOf('let rgDetails=readRgDetails()'));
+ c.prefix='ex';c.rgDetailKey='settings';
+ vm.runInContext(part,c);
+ const cfg=c.readRgDetails();
+ assert.deepEqual(Array.from(cfg.table.fields.slice(5,8)),['created','closed','updated']);
+ const a={id:1,ticket:{closedAt:'2026-12-10T09:00:00Z'},updatedAt:'2026-12-11T10:00:00Z'};
+ const b={id:2,updatedAt:'2026-12-09T08:00:00Z'};
+ assert.equal(c.deadlineFieldText('closed',a),a.ticket.closedAt);
+ assert.equal(c.deadlineFieldText('closed',b),'—');
+ assert.equal(c.deadlineFieldText('updated',a),a.updatedAt);
+ assert.equal(c.deadlineFieldText('closed',{internalRequestClosedAt:a.ticket.closedAt}),a.ticket.closedAt);
+ cfg.table.direction='asc';
+ cfg.table.sort='closed';assert.equal(c.deadlineSortedDocs([b,a],'table',cfg)[0].id,1);
+ cfg.table.sort='updated';assert.equal(c.deadlineSortedDocs([a,b],'table',cfg)[0].id,2);
+ const old={table:{fields:['document','queue'],groups:['type']}};
+ c.localStorage.getItem=()=>JSON.stringify(old);
+ assert.deepEqual(Array.from(c.readRgDetails().table.fields),['document','closed','updated','queue']);
+ old.dateColumnsVersion=1;
+ assert.deepEqual(Array.from(c.readRgDetails().table.fields),['document','queue']);
+ c.prefix='rg';
+ assert.ok(!c.rgDetailDefaults().table.fields.includes('closed'));
+ for(const tab of ['fields','sort']){
+   assert.doesNotMatch(c.deadlineSettingsMarkup(c.rgDetailDefaults(),tab,'',false,true,{prefix:'rg'}),/Дата изменения|Дата закрытия/);
+   assert.match(c.deadlineSettingsMarkup(cfg,tab,'',false,true,{prefix:'ex'}),/Дата изменения/);
+ }
+});

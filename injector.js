@@ -536,7 +536,7 @@
         alertTypeName: item.alertTypeName || '',
         internalRequestClosedAt: item.closedAt || null,
         createdAt: item.createdAt || null,
-        updatedAt: item.closedAt || item.statusUpdatedAt || null,
+        updatedAt: item.updatedAt || item.statusUpdatedAt || null,
         documentTypeName: '',
         operatorInfo,
         ticket: {

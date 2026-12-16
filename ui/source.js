@@ -4,7 +4,7 @@ const CHATZONE_POSTS_API_URL = "https://chatzone.o3t.ru/api/v4/posts";
 const CHATZONE_TARGET_CHANNEL_ID = "qdgf4un9p3f6mp543oi9uqne9c";
 
 const loadOptions = {};
-const PANEL_BUILD_VERSION = '3.1.32';
+const PANEL_BUILD_VERSION = '3.1.33';
 const localVersion = chrome.runtime.getManifest().version;
 let panelAccess = 'checking';
 
@@ -1401,6 +1401,8 @@ const DEADLINE_FIELDS = {
   heading: { label: 'Направление', value: d => d.heading || '', display: d => formatHeadingRu(d.heading) },
   entity: { label: 'Юрлицо', value: d => getLegalEntity(d) },
   status: { label: 'Статус', value: d => (d.ticket || {}).status || '', display: d => formatTicketStatusRu((d.ticket || {}).status) },
+  closed: { label: 'Дата закрытия', executorOnly: true, kind: 'date', value: d => d.internalRequestClosedAt || d.ticket?.closedAt || '' },
+  updated: { label: 'Дата изменения', executorOnly: true, kind: 'date', value: d => d.updatedAt || '' },
   created: { label: 'Создан', value: d => d.createdAt || '', display: d => formatDateTimeRu(d.createdAt), kind: 'date' },
   type: { label: 'Тип документа', value: d => d.isInternalRequest ? getInternalRequestTheme(d) : d.documentTypeName || '', display: d => d.isInternalRequest ? (d.categoryName || 'Без категории')+' · '+getInternalRequestTheme(d) : getDocType(d) },
   queue: { label: 'Подразделение', value: d => ((d.ticket || {}).queue || {}).name || '', display: d => getQueueName(d) },
@@ -1446,6 +1448,7 @@ function saveDeadlineSettings() {
 function deadlineFieldText(key, doc) {
   const field = DEADLINE_FIELDS[key];
   const value = field.display ? field.display(doc) : field.value(doc);
+  if (field.kind === 'date' && !field.display) return formatDateTimeRu(value);
   return value == null || value === '' ? '—' : String(value);
 }
 function deadlineSortedDocs(docs, view, settings = deadlineViewSettings) {
@@ -1790,10 +1793,11 @@ function bindSettingsDrag(host, getOrder, render) {
 function deadlineSettingsMarkup(deadlineDraftSettings, deadlineSettingsTab, deadlineSettingsSearch, deadlineSettingsConflict, fitDocuments, report) {
   const view = deadlineDraftSettings.view;
   const cfg = deadlineDraftSettings[view];
+  const available = key => !DEADLINE_FIELDS[key].executorOnly || report?.prefix === 'ex';
   const groupTab = view === 'table' ? `<button type="button" data-settings-tab="groups" aria-pressed="${deadlineSettingsTab === 'groups'}">Группировка</button>` : '';
   let body;
   if (deadlineSettingsTab === 'fields') {
-    const keys = [...cfg.fields, ...Object.keys(DEADLINE_FIELDS).filter(k => !cfg.fields.includes(k) && (!report || k !== "actions"))].filter(k => DEADLINE_FIELDS[k].label.toLocaleLowerCase('ru').includes(deadlineSettingsSearch.toLocaleLowerCase('ru')));
+    const keys = [...cfg.fields, ...Object.keys(DEADLINE_FIELDS).filter(k => available(k) && !cfg.fields.includes(k) && (!report || k !== "actions"))].filter(k => DEADLINE_FIELDS[k].label.toLocaleLowerCase('ru').includes(deadlineSettingsSearch.toLocaleLowerCase('ru')));
     body = `<fieldset class="table-sizing"><legend>Ширина таблицы</legend><label><input type="radio" name="documentSize" value="scroll" ${fitDocuments ? "" : "checked"} id="documentSizeScroll">Горизонтальная прокрутка</label><label><input type="radio" name="documentSize" value="fit" ${fitDocuments ? "checked" : ""} id="documentSizeFit">Вместить в экран</label></fieldset><label class="deadline-settings-search">Поиск поля <input data-settings-search type="search" value="${escapeHtml(deadlineSettingsSearch)}"></label><p>${report ? 'Документ доступен всегда.' : 'Документ и действия доступны всегда.'} Отмеченные поля показаны в указанном порядке.</p><div class="deadline-settings-list">${keys.map(key => {
       const index = cfg.fields.indexOf(key), on = index !== -1;
       return `<div class="deadline-settings-row">${settingsGrip(key,on)}<label><input type="checkbox" data-settings-field="${key}" ${on ? 'checked' : ''} ${key === 'document' || key === 'actions' ? 'disabled title="Обязательное поле"' : ''}> ${escapeHtml(DEADLINE_FIELDS[key].label)}</label><span>${on ? `<button type="button" data-field-move="${key}" data-direction="-1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вверх" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-field-move="${key}" data-direction="1" aria-label="Переместить ${escapeHtml(DEADLINE_FIELDS[key].label)} вниз" ${index === cfg.fields.length - 1 ? 'disabled' : ''}>↓</button>` : ''}</span></div>`;
@@ -1801,7 +1805,7 @@ function deadlineSettingsMarkup(deadlineDraftSettings, deadlineSettingsTab, dead
   } else if (deadlineSettingsTab === 'groups' && view === 'table') {
     body = `<p>Порядок определяет вложенность групп. Сортировка действует внутри последней группы.</p><div class="deadline-settings-list">${cfg.groups.map((key, index) => `<div class="deadline-settings-row">${settingsGrip(key)}<span>${index + 1}. ${escapeHtml(DEADLINE_FIELDS[key].label)}</span><span><button type="button" data-group-move="${key}" data-direction="-1" aria-label="Переместить выше" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-group-move="${key}" data-direction="1" aria-label="Переместить ниже" ${index === cfg.groups.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-group-remove="${key}" aria-label="Удалить ${escapeHtml(DEADLINE_FIELDS[key].label)}">×</button></span></div>`).join('') || '<p>Группировка не выбрана.</p>'}</div><label>Добавить группировку <select data-settings-add-group><option value="">Выберите поле</option>${DEADLINE_GROUP_FIELDS.filter(k => !cfg.groups.includes(k)).map(k => `<option value="${k}">${escapeHtml(DEADLINE_FIELDS[k].label)}</option>`).join('')}</select></label>`;
   } else {
-    body = `<label>Поле сортировки <select data-settings-sort>${Object.entries(DEADLINE_FIELDS).filter(([, f]) => !f.noSort).map(([k, f]) => `<option value="${k}" ${cfg.sort === k ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('')}</select></label><label>Направление <select data-settings-direction><option value="asc" ${cfg.direction === 'asc' ? 'selected' : ''}>По возрастанию</option><option value="desc" ${cfg.direction === 'desc' ? 'selected' : ''}>По убыванию</option></select></label><p>Пустые значения отображаются в конце.</p>`;
+    body = `<label>Поле сортировки <select data-settings-sort>${Object.entries(DEADLINE_FIELDS).filter(([k, f]) => available(k) && !f.noSort).map(([k, f]) => `<option value="${k}" ${cfg.sort === k ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('')}</select></label><label>Направление <select data-settings-direction><option value="asc" ${cfg.direction === 'asc' ? 'selected' : ''}>По возрастанию</option><option value="desc" ${cfg.direction === 'desc' ? 'selected' : ''}>По убыванию</option></select></label><p>Пустые значения отображаются в конце.</p>`;
   }
   return `<div class="deadline-settings-backdrop"><section class="deadline-detail-settings" role="dialog" aria-modal="true" aria-labelledby="deadlineSettingsTitle"><div class="deadline-settings-head"><h2 id="deadlineSettingsTitle">Настройки ${view === 'table' ? 'таблицы' : 'карточек'}</h2><button type="button" data-settings-close aria-label="Закрыть">×</button></div><div class="deadline-settings-tabs" role="group" aria-label="Раздел настроек"><button type="button" data-settings-tab="fields" aria-pressed="${deadlineSettingsTab === 'fields'}">Поля</button>${groupTab}<button type="button" data-settings-tab="sort" aria-pressed="${deadlineSettingsTab === 'sort'}">Сортировка</button></div><div class="deadline-settings-content">${deadlineSettingsConflict ? '<p class="deadline-settings-conflict" role="status">Настройки изменились в другом окне. Можно применить свой черновик или <button type="button" data-settings-reload>загрузить сохранённые</button>.</p>' : ''}${body}</div><div class="deadline-settings-foot"><button type="button" class="btn btn-primary" data-settings-apply>Применить</button><button type="button" class="btn btn-ghost" data-settings-close>Отмена</button><button type="button" class="btn btn-ghost" data-settings-reset>Вернуть по умолчанию</button></div></section></div>`;
 }
@@ -1830,7 +1834,7 @@ function initDocumentControls(report) {
   let fitDocuments=false, resetDocumentWidths=false;
   let viewSettings=readView();
   function saveView(){
-    if(report) localStorage.setItem(rgDetailKey,JSON.stringify(viewSettings));
+    if(report) localStorage.setItem(rgDetailKey,JSON.stringify(prefix==='ex' ? {...viewSettings, dateColumnsVersion:1} : viewSettings));
     else { deadlineViewSettings=viewSettings; saveDeadlineSettings(); }
   }
   function redraw(){
@@ -3632,7 +3636,7 @@ const rgDetailWidths='sed.'+mode+'.details.widths.v1';
 function rgDetailDefaults(){
   const cfg=deadlineDefaultSettings();
   cfg.table={fields:['document','created','creator','type','heading','queue','origin','status','marks'],groups:[],sort:'created',direction:'desc'};
-  if(prefix==='ex') cfg.table.fields=['document','type','operator','status','queue','created','deadline','creator','marks'];
+  if(prefix==='ex') cfg.table.fields=['document','type','operator','status','queue','created','closed','updated','deadline','creator','marks'];
   return cfg;
 }
 function rgNormalize(input){
@@ -3642,7 +3646,16 @@ function rgNormalize(input){
   return cfg;
 }
 function readRgDetails(){
-  try{return rgNormalize(JSON.parse(localStorage.getItem(rgDetailKey)));}catch{return rgDetailDefaults();}
+  try {
+    const saved=JSON.parse(localStorage.getItem(rgDetailKey));
+    const cfg=rgNormalize(saved);
+    if(prefix==='ex' && !saved?.dateColumnsVersion && Array.isArray(saved?.table?.fields)) {
+      const fields=cfg.table.fields;
+      const after=fields.includes('created')?'created':'document';
+      fields.splice(fields.indexOf(after)+1,0,...['closed','updated'].filter(k=>!fields.includes(k)));
+    }
+    return cfg;
+  }catch{return rgDetailDefaults();}
 }
 let rgDetails=readRgDetails(), rgSubset=null, rgSlot=null, rgFiltered=[], rgVisible=[];
 const rgCollapsed=new Set();

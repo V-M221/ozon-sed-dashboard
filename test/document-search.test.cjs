@@ -87,7 +87,7 @@ test('superseding two days skips their remaining searches while preserving the o
   await settle();
   assert.equal(tab.searches.length, 4);
   assert.deepEqual(tab.searches.map(q => q.filter.statusIn[0]).sort(), ['ASSIGNED', 'CLOSED', 'CLOSED', 'ON_HOLD']);
-  assert.deepEqual(tab.searches.filter(q => q.filter.ticketUpdatedFrom).map(q => q.filter.ticketUpdatedFrom.slice(0, 10)), [friday, sunday]);
+  assert.deepEqual(tab.searches.filter(q => q.filter.ticketClosedFrom).map(q => q.filter.ticketClosedFrom.slice(0, 10)), [friday, sunday]);
   assert.ok(tab.searches.every(q => !q.pagination.cursor));
   assert.deepEqual(tab.results('LIVE_RESULT').map(p => p.targetDate), [sunday]);
   assert.deepEqual(tab.results('CLOSED_INTERNAL_REQUESTS_RESULT').map(p => p.requestId), [sunday]);

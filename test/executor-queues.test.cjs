@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const injector = readFileSync(path.join(__dirname, '..', 'injector.js'), 'utf8');
 
 async function loadExecutors({ includeQueues, failedSource, plan } = {}) {
-  const sources = [], filters = [];
+  const sources = [], filters = [], counts = [];
   const messages = [];
   const response = (data, status = 200) => ({
     ok: status === 200, status, json: async () => data, text: async () => '',
@@ -17,6 +17,10 @@ async function loadExecutors({ includeQueues, failedSource, plan } = {}) {
     postMessage(message) { messages.push(message); },
     async fetch(url, options = {}) {
       const endpoint = new URL(url);
+      if (endpoint.pathname.endsWith('/countDocuments')) {
+        counts.push(JSON.parse(options.body).filter);
+        return response({ data: { countSedDocuments: { count: 0 } } });
+      }
       if (endpoint.pathname.endsWith('/searchDocuments')) {
         const { filter } = JSON.parse(options.body);
         filters.push(filter);
@@ -50,7 +54,7 @@ async function loadExecutors({ includeQueues, failedSource, plan } = {}) {
     assert.ok(matches.length <= 1, `Repeated ${type} for one request`);
     return matches[0]?.payload;
   }
-  return { filters, messages, sources: sources.sort(), day: result('LIVE_RESULT'), closed: result('CLOSED_INTERNAL_REQUESTS_RESULT'), queues: result('EXECUTOR_WORKLOAD_RESULT') };
+  return { counts, filters, messages, sources: sources.sort(), day: result('LIVE_RESULT'), closed: result('CLOSED_INTERNAL_REQUESTS_RESULT'), queues: result('EXECUTOR_WORKLOAD_RESULT') };
 }
 
 test('initial executor load publishes one complete queue snapshot and a separate daily result', async () => {
@@ -108,4 +112,29 @@ test('closed documents alone omit heading and all optional HTTP calls', async ()
   const {sources,filters} = await loadExecutors({plan:{work:false,hold:false,closedRequests:false,activeRequests:false}});
   assert.deepEqual(sources,['CLOSED']);
   assert.ok(!('heading' in filters[0]));
+});
+
+test('count and search use identical Moscow closing day, independent of later edits', async () => {
+  const { counts, filters } = await loadExecutors({plan:{heading:'OUTGOING'}});
+  const daily = filters.find(f=>f.statusIn?.includes('CLOSED'));
+  assert.deepEqual(counts,[daily]);
+  assert.equal(daily.ticketClosedFrom,'2026-11-20T00:00:00+03:00');
+  assert.equal(daily.ticketClosedTo,'2026-11-20T23:59:59+03:00');
+  assert.equal(daily.heading,'OUTGOING');
+  for(const f of filters) {
+    assert.ok(!('ticketUpdatedFrom' in f || 'ticketUpdatedTo' in f));
+    if(f!==daily) assert.ok(!('ticketClosedFrom' in f || 'ticketClosedTo' in f));
+  }
+});
+test('executor activity uses closure even if edited later, and skips missing closure', () => {
+  const js=readFileSync(path.join(__dirname,'..','ui','source.js'),'utf8');
+  const date=vm.runInNewContext(js.slice(js.indexOf('function getDocActivityDate('),js.indexOf('function getDocSlotIndex('))+';getDocActivityDate');
+  const createdAt='2026-11-19T10:00:00Z',closedAt='2026-11-20T11:00:00Z',updatedAt='2026-11-21T12:00:00Z';
+  const d={createdAt,updatedAt,ticket:{status:'CLOSED',closedAt}};
+  assert.equal(+date(d,'executors'),Date.parse(closedAt));
+  assert.equal(+date(d,'registrars'),Date.parse(createdAt));
+  delete d.ticket.closedAt;
+  assert.equal(date(d,'executors'),null);
+  assert.equal(+date({...d,isInternalRequest:true,internalRequestClosedAt:closedAt},'executors'),Date.parse(closedAt));
+  assert.equal(+date({...d,ticket:{status:'ASSIGNED'}},'executors'),Date.parse(updatedAt));
 });

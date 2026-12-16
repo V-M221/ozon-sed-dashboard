@@ -881,8 +881,8 @@
         statusIn: ["CLOSED"],
         documentCreatedFrom: "2026-01-01T00:00:00+03:00",
         documentCreatedTo: "2027-12-31T23:59:59+03:00",
-        ticketUpdatedFrom: `${targetDateYMD}T00:00:00+03:00`,
-        ticketUpdatedTo: `${targetDateYMD}T23:59:59+03:00`
+        ticketClosedFrom: `${targetDateYMD}T00:00:00+03:00`,
+        ticketClosedTo: `${targetDateYMD}T23:59:59+03:00`
       };
     }
 
